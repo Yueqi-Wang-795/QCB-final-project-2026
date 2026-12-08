@@ -7,13 +7,13 @@ yeast (Lanz 2024) - and both say the protein response is a damped version of the
 mRNA response.  On the matched gene sets, with the measurement error removed
 from both variables:
 
-    RPE-1 G1  slope 0.596  corr 0.941  sd_u 0.326  sd_c 0.207  ratio 0.634
-    RPE-1 G2  slope 0.548  corr 0.952  sd_u 0.326  sd_c 0.188  ratio 0.576
-    yeast     slope 0.571  corr 0.643  sd_u 0.284  sd_c 0.252  ratio 0.889
+    RPE-1 G1  slope 0.596  corr 0.941  sd_m 0.326  sd_p 0.207  ratio 0.634
+    RPE-1 G2  slope 0.548  corr 0.952  sd_m 0.326  sd_p 0.188  ratio 0.576
+    yeast     slope 0.571  corr 0.643  sd_m 0.284  sd_p 0.252  ratio 0.889
 
 and the three numbers of each row obey slope = corr * ratio exactly.
 
-The liver-only fit gives slope 1.054, corr 0.975, sd_u 0.281, sd_c 0.304: the
+The liver-only fit gives slope 1.054, corr 0.975, sd_m 0.281, sd_p 0.304: the
 protein response is *larger* than the mRNA response, the opposite of both
 datasets.  This driver adds the damping slope as one extra term with a variable
 weight and traces what the liver loses, so the choice between "fit the liver"
@@ -23,18 +23,18 @@ The lever, and what it costs
 ----------------------------
 
 The protein and mRNA concentrations differ only by the ribosome occupancy and
-by the protein turnover exponent, c = u * rho * v^(-kl), so the ribosome channel
+by the protein turnover exponent, p_tilde = m_tilde * rho * v_tilde^(-kl), so the ribosome channel
 of the damping is exactly the volume slope of the occupancy,
 
     d_i = a_i - mslope_i = d log2 rho_i / d log2 V - kl.
 
 With the liver optimum's parameters that slope has a spread of 0.070 against an
-mRNA spread of 0.281, and the ratio sd_c / sd_u cannot fall: writing a = ms + d
+mRNA spread of 0.281, and the ratio sd_p / sd_m cannot fall: writing a = ms + d
 is an identity for any model, so
 
     sd(a)^2 = sd(ms)^2 + sd(d)^2 + 2 r sd(ms) sd(d)  >=  sd(ms)^2 (1 - r^2),
 
-with r = corr(ms, d), and the measured sd_c / sd_u = 0.634 needs |r| >= 0.774
+with r = corr(ms, d), and the measured sd_p / sd_m = 0.634 needs |r| >= 0.774
 while the liver optimum has r = +0.22.  See
 test_damping_is_a_constraint_on_a_correlation_not_on_an_elasticity.
 
@@ -42,7 +42,7 @@ What buys the missing channel is ribosome self-competition, kappa.  At the liver
 optimum kappa = 0.0012, which is off; at kappa = 1 each gene's occupancy
 responds to its own mRNA level and the channel spread grows from 0.070 to 0.101.
 Held at the liver optimum's other parameters, kappa = 1 takes the slope from
-1.054 to 0.718 and leaves sd_u untouched, so it is the right lever - but it
+1.054 to 0.718 and leaves sd_m untouched, so it is the right lever - but it
 costs the liver 785 of loss on its own, so the damping is a joint re-fit and not
 a one-parameter switch.  See
 test_ribosome_self_competition_is_the_lever_behind_the_damping.
@@ -173,8 +173,8 @@ OCC_PENALTY = 1e4
 THETA_BOUNDS = F.THETA_BOUNDS
 
 
-def params(theta, eta_fixed: float | None = None):
-    """The parameter vector with eta pinned, which is theta[14] verbatim.
+def params(theta, eta_fixed: float | None = None, kl_fixed: float | None = None):
+    """The parameter vector with eta and kl_sd pinned, theta[14] and theta[21].
 
     The damping term pulls eta down to 0.19, and the burst kinetics exclude
     that at 7.7 sigma: RAB7A gives eta = 0.875 +- 0.089 and the liver
@@ -183,11 +183,19 @@ def params(theta, eta_fixed: float | None = None):
     pool - so pinning it at the value the liver and the burst data agree on
     costs the damping little and keeps the burst test an out-of-sample check
     rather than a casualty.
+
+    kl_sd is pinned when the price of the measured protein degradation spread
+    is being traced, which is what the step-ordering profile does: the RPE-1
+    data want sd(kl) around 0.30 and the liver budget only admits it through
+    rho_kl_kd, so the profile walks kl_sd while rho_kl_kd stays free.
     """
-    if eta_fixed is None:
+    if eta_fixed is None and kl_fixed is None:
         return F.unpack(theta)
     th = np.array(theta, dtype=float)
-    th[14] = eta_fixed
+    if eta_fixed is not None:
+        th[14] = eta_fixed
+    if kl_fixed is not None:
+        th[21] = kl_fixed
     return F.unpack(th)
 
 
@@ -200,20 +208,20 @@ def damping(par, group: np.ndarray, ratio: float = RPE1_RATIO,
     s1 = gdm.steady(par, g, 1.0, 1.0, ref)
     s2 = gdm.steady(par, g, ratio, 1.0, ref)
     d = np.log2(ratio)
-    # the mRNA concentration is init * s * theta / (v * turn_u), and init carries
+    # the mRNA concentration is init * s * theta / (v_tilde * turn_m), and init carries
     # the initiation elasticity eta; leaving it out would drop X_v*eta from the
-    # mRNA slope while keeping it in the protein slope.  turn_u is 1 in the
-    # delivered mu -> 0 convention and v^kd with the dilution term on.
-    mu = (np.log2(s2["u"]) - np.log2(s1["u"])) / d
-    pc = (np.log2(s2["c"]) - np.log2(s1["c"])) / d
+    # mRNA slope while keeping it in the protein slope.  turn_m is 1 in the
+    # delivered mu -> 0 convention and v_tilde^kd with the dilution term on.
+    mu = (np.log2(s2["m_tilde"]) - np.log2(s1["m_tilde"])) / d
+    pc = (np.log2(s2["p_tilde"]) - np.log2(s1["p_tilde"])) / d
     ok = np.isfinite(mu) & np.isfinite(pc)
     rho = s1["rho"][~g.dna]
     return {
         "slope": float(np.polyfit(mu[ok], pc[ok], 1)[0]),
         "corr": float(np.corrcoef(mu[ok], pc[ok])[0, 1]),
         "sd_ratio": float(pc[ok].std(ddof=1) / mu[ok].std(ddof=1)),
-        "sd_u": float(mu[ok].std(ddof=1)),
-        "sd_c": float(pc[ok].std(ddof=1)),
+        "sd_m": float(mu[ok].std(ddof=1)),
+        "sd_p": float(pc[ok].std(ddof=1)),
         "share_saturated": float(np.mean(rho > 0.9)),
         "share_empty": float(np.mean(rho < 0.1)),
         "share_intermediate": float(np.mean((rho >= 0.1) & (rho <= 0.9))),
@@ -225,12 +233,14 @@ class Joint(F.Objective):
 
     def __init__(self, group, tau, nu, weight: float = 1.0,
                  sd_lnk_max: float = SD_LNK_MAX, noise_tail=None,
-                 eta_fixed: float | None = None, occ_margin: float = 0.0):
+                 eta_fixed: float | None = None, occ_margin: float = 0.0,
+                 kl_fixed: float | None = None):
         super().__init__(group, tau, nu, noise_tail=noise_tail,
-                         eta_fixed=eta_fixed)
+                         eta_fixed=eta_fixed, kl_fixed=kl_fixed)
         self.weight = weight
         self.sd_lnk_max = sd_lnk_max
         self.eta_fixed = eta_fixed
+        self.kl_fixed = kl_fixed
         self.occ_margin = occ_margin
         ref = damping_reference()
         self.target, self.tol = ref["target"], ref["tol"]
@@ -239,7 +249,7 @@ class Joint(F.Objective):
         base = super().__call__(theta)
         if base >= 1e9:
             return base
-        par = params(theta, self.eta_fixed)
+        par = params(theta, self.eta_fixed, self.kl_fixed)
         over = max(0.0, par.sd_lnk - self.sd_lnk_max)
         d = damping(par, self.group)
         tails = (max(d["share_saturated"], d["share_empty"])
@@ -310,7 +320,8 @@ def polish(obj, x0, maxfev: int, bounded: bool, passes: int = 4):
 
 def main(path: str = "fit_local.json", weights=(1.0, 4.0, 16.0), maxfev: int = 4000,
          bounded: bool = True, starts: int = 1, seed_path: str = "",
-         eta_fixed: float | None = None, passes: int = 4):
+         eta_fixed: float | None = None, passes: int = 4,
+         kl_fixed: float | None = None):
     df, ex, nm = F.load()
     tgt = F.data_targets(ex, df)
     th_liver, par_liver = F.load_json(path)
@@ -318,20 +329,25 @@ def main(path: str = "fit_local.json", weights=(1.0, 4.0, 16.0), maxfev: int = 4
     group = df["group"].to_numpy()
     tail = nm["noise_tail"]
     # the reported liver loss has to be the one the joint objective actually
-    # minimised, so it is built with the same eta pin; a base objective without
-    # the pin would score the optimiser's free theta[14], which the damping term
-    # never sees
+    # minimised, so it is built with the same pins; a base objective without
+    # them would score the optimiser's free theta[14] and theta[21], which the
+    # damping term never sees
     base_obj = F.Objective(group, nm["tau"], nm["nu"], noise_tail=tail,
-                           eta_fixed=eta_fixed)
+                           eta_fixed=eta_fixed, kl_fixed=kl_fixed)
     base_obj.set_targets(tgt)
     if seed_path:
         # restart the whole curve from the best point a previous scan found, so
         # that a weight whose own run stalled is not reported as the trade-off
-        th0 = np.array(json.load(open(seed_path))[-1]["theta"], float)
+        blob = json.load(open(seed_path))
+        th0 = (np.array(blob[-1]["theta"], float) if isinstance(blob, list)
+               else np.array(blob["theta"], float))
+        th0 = F.migrate_theta(th0)
         par0 = F.unpack(th0)
         print("seeded from %s" % seed_path, flush=True)
     if eta_fixed is not None:
         print("eta pinned at %.4f" % eta_fixed, flush=True)
+    if kl_fixed is not None:
+        print("kl_sd pinned at %.4f" % kl_fixed, flush=True)
     d0 = damping(par_liver, group)
     ref = damping_reference()
     g1 = ref["rpe1_g1"]
@@ -341,27 +357,27 @@ def main(path: str = "fit_local.json", weights=(1.0, 4.0, 16.0), maxfev: int = 4
           % (ref["target"], ref["tol"], g1["slope_corrected"],
              ref["yeast"]["slope_corrected"]), flush=True)
     print("       measured on the matched set, both errors removed: corr %.3f "
-          "sd_u %.3f sd_c %.3f"
+          "sd_m %.3f sd_p %.3f"
           % (g1["corr_true"], g1["sd_m_true"], g1["sd_p_true"]), flush=True)
     print("       bounds %s" % ("on" if bounded else "OFF"), flush=True)
 
     rows = [{"weight": 0.0, "liver": float(base_obj(th_liver)),
              "total": float(base_obj(th_liver)),
              "damping": d0, "occupancy": occupancy(par_liver, group)}]
-    print("w %5.1f  liver %7.3f  damping %.3f (corr %.3f)  sd_u %.3f sd_c %.3f  "
+    print("w %5.1f  liver %7.3f  damping %.3f (corr %.3f)  sd_m %.3f sd_p %.3f  "
           "sd_lnk %.3f  rho intermediate %.3f"
-          % (0.0, rows[0]["liver"], d0["slope"], d0["corr"], d0["sd_u"], d0["sd_c"],
+          % (0.0, rows[0]["liver"], d0["slope"], d0["corr"], d0["sd_m"], d0["sd_p"],
              par_liver.sd_lnk, rows[0]["occupancy"]["share_intermediate"]), flush=True)
     for w in weights:
         obj = Joint(group, nm["tau"], nm["nu"], w, noise_tail=tail,
-                    eta_fixed=eta_fixed)
+                    eta_fixed=eta_fixed, kl_fixed=kl_fixed)
         obj.set_targets(tgt)
         best, runs = None, []
         for s, x0 in enumerate(start_points(th0, starts)):
             t0 = time.time()
             r, hist = polish(obj, x0, maxfev, bounded, passes)
             liver = base_obj(r.x)
-            d = damping(params(r.x, eta_fixed), group)
+            d = damping(params(r.x, eta_fixed, kl_fixed), group)
             runs.append({"start": s, "total": float(r.fun), "liver": float(liver),
                          "slope": d["slope"], "passes": hist})
             print("w %5.1f  start %d  total %7.3f  liver %7.3f  damping %.3f  "
@@ -372,7 +388,7 @@ def main(path: str = "fit_local.json", weights=(1.0, 4.0, 16.0), maxfev: int = 4
             if best is None or r.fun < best[0].fun:
                 best = (r, s)
         r, s = best
-        par = params(r.x, eta_fixed)
+        par = params(r.x, eta_fixed, kl_fixed)
         liver = base_obj(r.x)
         d = damping(par, group)
         occ = occupancy(par, group)
@@ -381,16 +397,20 @@ def main(path: str = "fit_local.json", weights=(1.0, 4.0, 16.0), maxfev: int = 4
         th_out = np.array(r.x, float)
         if eta_fixed is not None:
             th_out[14] = eta_fixed
+        if kl_fixed is not None:
+            th_out[21] = kl_fixed
         rows.append({"weight": w, "liver": float(liver), "total": float(r.fun),
                      "damping": d, "occupancy": occ, "best_start": s, "runs": runs,
-                     "eta_fixed": eta_fixed,
+                     "eta_fixed": eta_fixed, "kl_fixed": kl_fixed,
                      "theta": [float(x) for x in th_out]})
-        print("w %5.1f  liver %7.3f  damping %.3f (corr %.3f)  sd_u %.3f sd_c %.3f  "
-              "sd_lnk %.3f  rho intermediate %.3f  eta %.3f  mu_mito %+.3f  "
+        print("w %5.1f  liver %7.3f  damping %.3f (corr %.3f)  sd_m %.3f sd_p %.3f  "
+              "sd_lnk %.3f  rho intermediate %.3f  eta %.3f  kl_sd %.3f  "
+              "rho_kl_kd %+.3f  kd_sd %.3f  mu_mito %+.3f  "
               "chi %.3f psi %.3f sd_lnw %.3f aV %.3f aP %.3f bV %.3f bP %.3f  "
               "(best of %d)"
-              % (w, liver, d["slope"], d["corr"], d["sd_u"], d["sd_c"], par.sd_lnk,
-                 occ["share_intermediate"], par.eta, par.mu_lnw["mitochondrion"],
+              % (w, liver, d["slope"], d["corr"], d["sd_m"], d["sd_p"], par.sd_lnk,
+                 occ["share_intermediate"], par.eta, par.kl_sd, par.rho_kl_kd,
+                 par.kd_sd, par.mu_lnw["mitochondrion"],
                  par.chi, par.psi, par.sd_lnw,
                  par.alpha_V, par.alpha_P, par.beta_V, par.beta_P, len(runs)),
               flush=True)
@@ -408,4 +428,5 @@ if __name__ == "__main__":
          int(a[4]) if len(a) > 4 else 1,
          a[5] if len(a) > 5 else "",
          float(a[6]) if len(a) > 6 else None,
-         int(a[7]) if len(a) > 7 else 4)
+         int(a[7]) if len(a) > 7 else 4,
+         float(a[8]) if len(a) > 8 else None)

@@ -79,7 +79,7 @@ def test_analytic_exponents_match_finite_differences():
     ref = gdm.reference_state(par, g)
 
     def lc(v, s):
-        return np.log(gdm.steady(par, g, v, s, ref)["c"])
+        return np.log(gdm.steady(par, g, v, s, ref)["p_tilde"])
 
     h = 1e-4
     a_fd = (lc(1 + h, 1.0) - lc(1 - h, 1.0)) / (2 * h)
@@ -134,8 +134,8 @@ def test_growth_channel_exponents_match_finite_differences():
     g = _genes(par, n=2000, seed=3)
     ref = gdm.reference_state(par, g)
     h = 1e-4
-    g_fd = (np.log(gdm.steady(par, g, 1.0, 1.0, ref, 1.0 + h)["c"])
-            - np.log(gdm.steady(par, g, 1.0, 1.0, ref, 1.0 - h)["c"])) / (2 * h)
+    g_fd = (np.log(gdm.steady(par, g, 1.0, 1.0, ref, 1.0 + h)["p_tilde"])
+            - np.log(gdm.steady(par, g, 1.0, 1.0, ref, 1.0 - h)["p_tilde"])) / (2 * h)
     an = gdm.analytic_exponents(par, g)
     assert np.allclose(an["gexp"], g_fd, atol=1e-5), np.abs(an["gexp"] - g_fd).max()
 
@@ -176,8 +176,8 @@ def test_xi_vanishes_at_reference_growth():
     assert np.allclose(ea["a"], eb["a"], atol=1e-12)
     assert np.allclose(ea["gamma"], eb["gamma"], atol=1e-12)
     ref = gdm.reference_state(p3, b)
-    c1 = np.log2(gdm.steady(p3, b, 1.0, 1.0, ref, 1.0)["c"])
-    c2 = np.log2(gdm.steady(p3, b, 1.0, 1.0, ref, 0.5)["c"])
+    c1 = np.log2(gdm.steady(p3, b, 1.0, 1.0, ref, 1.0)["p_tilde"])
+    c2 = np.log2(gdm.steady(p3, b, 1.0, 1.0, ref, 0.5)["p_tilde"])
     assert np.std(c2 - c1, ddof=1) > 0.5
 
 
@@ -367,8 +367,8 @@ def test_damping_is_a_constraint_on_a_correlation_not_on_an_elasticity():
     dl = np.log2(ratio)
     s1 = gdm.steady(par, g, 1.0, 1.0, ref)
     s2 = gdm.steady(par, g, ratio, 1.0, ref)
-    ms = ((np.log2(s2["u"]) - np.log2(s1["u"])) / dl)[free]
-    a = ((np.log2(s2["c"]) - np.log2(s1["c"])) / dl)[free]
+    ms = ((np.log2(s2["m_tilde"]) - np.log2(s1["m_tilde"])) / dl)[free]
+    a = ((np.log2(s2["p_tilde"]) - np.log2(s1["p_tilde"])) / dl)[free]
     d = a - ms
 
     r = float(np.corrcoef(ms, d)[0, 1])
@@ -382,12 +382,12 @@ def test_damping_is_a_constraint_on_a_correlation_not_on_an_elasticity():
         assert float((ms + t * d).std(ddof=1)) >= floor - 1e-12
 
     m = R.measured()
-    for sd_u, sd_c in ((m["damping_g1"]["sd_m_true"], m["damping_g1"]["sd_p_true"]),
+    for sd_m, sd_p in ((m["damping_g1"]["sd_m_true"], m["damping_g1"]["sd_p_true"]),
                        (m["mrna_sd_true"], m["prot_g1"]["sd_true"])):
-        need = float(np.sqrt(1.0 - (sd_c / sd_u) ** 2))
+        need = float(np.sqrt(1.0 - (sd_p / sd_m) ** 2))
         assert need > 0.77, need
         assert need > abs(r), (need, r)
-        assert floor > sd_c, (floor, sd_c)
+        assert floor > sd_p, (floor, sd_p)
 
 
 def test_the_liver_already_carries_more_ribosome_channel_than_the_damping_needs():
@@ -422,8 +422,8 @@ def test_the_liver_already_carries_more_ribosome_channel_than_the_damping_needs(
     dl = np.log2(ratio)
     s1 = gdm.steady(par, g, 1.0, 1.0, ref)
     s2 = gdm.steady(par, g, ratio, 1.0, ref)
-    ms = ((np.log2(s2["u"]) - np.log2(s1["u"])) / dl)[free]
-    a = ((np.log2(s2["c"]) - np.log2(s1["c"])) / dl)[free]
+    ms = ((np.log2(s2["m_tilde"]) - np.log2(s1["m_tilde"])) / dl)[free]
+    a = ((np.log2(s2["p_tilde"]) - np.log2(s1["p_tilde"])) / dl)[free]
     sd_ms, sd_d = float(ms.std(ddof=1)), float((a - ms).std(ddof=1))
 
     measured = R.measured()["damping_g1"]["sd_ratio_true"]
@@ -449,8 +449,8 @@ def test_the_liver_already_carries_more_ribosome_channel_than_the_damping_needs(
         rf = gdm.reference_state(p, gg)
         t1 = gdm.steady(p, gg, 1.0, 1.0, rf)
         t2 = gdm.steady(p, gg, ratio, 1.0, rf)
-        m = ((np.log2(t2["u"]) - np.log2(t1["u"])) / dl)[fr]
-        c = ((np.log2(t2["c"]) - np.log2(t1["c"])) / dl)[fr]
+        m = ((np.log2(t2["m_tilde"]) - np.log2(t1["m_tilde"])) / dl)[fr]
+        c = ((np.log2(t2["p_tilde"]) - np.log2(t1["p_tilde"])) / dl)[fr]
         d = c - m
         r = float(np.corrcoef(m, d)[0, 1])
         q = float(c.std(ddof=1) / m.std(ddof=1))
@@ -494,7 +494,7 @@ def test_ribosome_self_competition_is_the_lever_behind_the_damping():
     on = J.damping(par0, group)
 
     assert off["slope"] > 1.0 and on["slope"] < 0.75, (off["slope"], on["slope"])
-    assert abs(on["sd_u"] - off["sd_u"]) < 1e-9, (on["sd_u"], off["sd_u"])
+    assert abs(on["sd_m"] - off["sd_m"]) < 1e-9, (on["sd_m"], off["sd_m"])
     assert on["sd_ratio"] < 0.80 and off["sd_ratio"] > 1.0
     assert on["share_intermediate"] > off["share_intermediate"]
 
@@ -642,7 +642,7 @@ def test_the_kappa_endpoint_is_the_peak_of_the_occupancy_distribution():
     assert loss[at1] == min(loss), loss
     assert mid[at1] == max(mid), mid
     assert all(slope[i] > slope[i + 1] for i in range(len(slope) - 1)), slope
-    assert abs(rows[at1][2]["sd_u"] - rows[0][2]["sd_u"]) < 1e-9
+    assert abs(rows[at1][2]["sd_m"] - rows[0][2]["sd_m"]) < 1e-9
     assert rows[at1 + 1][2]["share_empty"] > rows[at1][2]["share_empty"]
     assert rows[at1][2]["share_intermediate"] > rows[at1][2]["share_empty"]
 
@@ -841,10 +841,10 @@ def test_the_rpe1_mean_mrna_size_slope_is_eta_free_and_misses():
         r0 = gdm.reference_state(p, gg)
         a1 = gdm.steady(p, gg, 1.0, 1.0, r0)
         a2 = gdm.steady(p, gg, ratio, 1.0, r0)
-        ab = (np.log2(a2["u"]) - np.log2(a1["u"])) / dl
+        ab = (np.log2(a2["m_tilde"]) - np.log2(a1["m_tilde"])) / dl
         fr = ~gg.dna
         return (float(ab[fr].mean()),
-                float(R.tpm_slopes(a1["u"], a2["u"], dl)[fr].mean()))
+                float(R.tpm_slopes(a1["m_tilde"], a2["m_tilde"], dl)[fr].mean()))
 
     etas = (0.0, 0.3, par.eta, 1.5)
     got = [means(gdm.copy_params(par, eta=e), g) for e in etas]
@@ -924,8 +924,8 @@ def test_the_two_datasets_disagree_on_the_mean_mrna_size_slope():
     import targets as T
 
     meas, ymeas = R.measured(), R.yeast_measured()
-    se_rpe1 = meas["mrna_sd_true"] / np.sqrt(meas["mrna"]["n"])
-    se_yeast = ymeas["mrna"]["sd"] / np.sqrt(ymeas["mrna"]["n"])
+    se_rpe1 = meas["mrna_sd_true"] / np.sqrt(meas["mrna"]["N"])
+    se_yeast = ymeas["mrna"]["sd"] / np.sqrt(ymeas["mrna"]["N"])
     assert meas["mrna"]["mean"] < -8.0 * se_rpe1, (meas["mrna"]["mean"], se_rpe1)
     assert ymeas["mrna"]["mean"] > 8.0 * se_yeast, (ymeas["mrna"]["mean"], se_yeast)
 
@@ -941,7 +941,7 @@ def test_the_two_datasets_disagree_on_the_mean_mrna_size_slope():
         ref = gdm.reference_state(par0, g)
         s1 = gdm.steady(par0, g, 1.0, 1.0, ref)
         s2 = gdm.steady(par0, g, ratio, 1.0, ref)
-        m = R.tpm_slopes(s1["u"], s2["u"], np.log2(ratio))[~g.dna]
+        m = R.tpm_slopes(s1["m_tilde"], s2["m_tilde"], np.log2(ratio))[~g.dna]
         means.append(float(m.mean()))
     assert all(means[i] > means[i + 1] for i in range(len(means) - 1)), means
 
@@ -984,8 +984,8 @@ def test_liver_size_exponent_and_rpe1_mrna_slope_are_one_model_quantity():
         dl = np.log2(ratio)
         s1 = gdm.steady(par, g, 1.0, 1.0, ref)
         s2 = gdm.steady(par, g, ratio, 1.0, ref)
-        return (((np.log2(s2["u"]) - np.log2(s1["u"])) / dl)[free],
-                ((np.log2(s2["c"]) - np.log2(s1["c"])) / dl)[free])
+        return (((np.log2(s2["m_tilde"]) - np.log2(s1["m_tilde"])) / dl)[free],
+                ((np.log2(s2["p_tilde"]) - np.log2(s1["p_tilde"])) / dl)[free])
 
     _, a_liver = slopes(2.164)
     ms, a_rpe1 = slopes(3342.0 / 1541.0)
@@ -1011,7 +1011,7 @@ def test_liver_size_exponent_and_rpe1_mrna_slope_are_one_model_quantity():
 def test_liver_and_rpe1_size_response_spread_are_the_same_model_quantity():
     """The liver size exponent and the RPE-1 protein size slope are one number.
 
-    Both are d log2 c_i / d log2 V at fixed ploidy, evaluated at volume ratios
+    Both are d log2 p_tilde_i / d log2 V at fixed ploidy, evaluated at volume ratios
     2.164 (liver 2n) and 2.169 (RPE-1 G1).  The model therefore has to predict
     one spread for both, and it does: the two predictions agree to better than
     1%.  The deconvolved measurements are 0.3215 (liver) and 0.2271 (RPE-1), a
@@ -1028,8 +1028,8 @@ def test_liver_and_rpe1_size_response_spread_are_the_same_model_quantity():
     free = ~g.dna
 
     def spread(ratio):
-        c1 = gdm.steady(par, g, 1.0, 1.0, ref)["c"]
-        c2 = gdm.steady(par, g, ratio, 1.0, ref)["c"]
+        c1 = gdm.steady(par, g, 1.0, 1.0, ref)["p_tilde"]
+        c2 = gdm.steady(par, g, ratio, 1.0, ref)["p_tilde"]
         s = (np.log2(c2) - np.log2(c1)) / np.log2(ratio)
         return float(np.std(s[free], ddof=1))
 
@@ -1104,8 +1104,8 @@ def test_contamination_reproduces_the_measured_error_tail():
         assert tail[name]["p_gt3"] > 4.0 * 0.0027, tail[name]
         assert abs(tail["tails"][1] - tail[name]["p_gt3"]) < 0.004, name
     rng = np.random.default_rng(15)
-    s = T.scale_from_uniform(rng.uniform(size=200000), tail["p1"], tail["p2"],
-                             tail["k1"], tail["k2"])
+    s = T.scale_from_uniform(rng.uniform(size=200000), tail["pi1"], tail["pi2"],
+                             tail["phi1"], tail["phi2"])
     e = rng.normal(size=200000) * s / np.sqrt(np.mean(s ** 2))
     z = (e - e.mean()) / e.std(ddof=1)
     assert abs(np.mean(np.abs(z) > 3.0) - tail["yeast"]["p_gt3"]) < 0.004
@@ -1241,13 +1241,13 @@ def test_genome_titrated_class_ignores_growth():
     grp = np.array(["histone"] * 50 + ["other"] * 2000, dtype=object)
     g = draw_genes(par, grp, rng)
     ref = gdm.reference_state(par, g)
-    c1 = gdm.steady(par, g, 1.0, 1.0, ref, 1.0)["c"]
-    cg = gdm.steady(par, g, 1.0, 1.0, ref, 0.5)["c"]
+    c1 = gdm.steady(par, g, 1.0, 1.0, ref, 1.0)["p_tilde"]
+    cg = gdm.steady(par, g, 1.0, 1.0, ref, 0.5)["p_tilde"]
     assert np.allclose(cg[g.dna], c1[g.dna], rtol=1e-12)
     assert np.all(np.abs(np.log2(cg[~g.dna] / c1[~g.dna])) > 1e-6)
     # the two slopes are -(k_i + g) and k_i - g, so they carry one gene number
-    c2 = gdm.steady(par, g, 2.0, 1.0, ref, 1.0)["c"]
-    c3 = gdm.steady(par, g, 1.0, 2.0, ref, 1.0)["c"]
+    c2 = gdm.steady(par, g, 2.0, 1.0, ref, 1.0)["p_tilde"]
+    c3 = gdm.steady(par, g, 1.0, 2.0, ref, 1.0)["p_tilde"]
     assert np.allclose(np.log2(c2[g.dna] / c1[g.dna]), -(g.k[g.dna] + par.dil_c),
                        atol=1e-9)
     assert np.allclose(np.log2(c3[g.dna] / c1[g.dna]), g.k[g.dna] - par.dil_c,
@@ -1256,8 +1256,8 @@ def test_genome_titrated_class_ignores_growth():
     p0 = gdm.copy_params(par, sd_k=0.0)
     g0 = draw_genes(p0, grp, np.random.default_rng(6))
     r0 = gdm.reference_state(p0, g0)
-    d1 = gdm.steady(p0, g0, 1.0, 1.0, r0, 1.0)["c"]
-    d2 = gdm.steady(p0, g0, 2.0, 1.0, r0, 1.0)["c"]
+    d1 = gdm.steady(p0, g0, 1.0, 1.0, r0, 1.0)["p_tilde"]
+    d2 = gdm.steady(p0, g0, 2.0, 1.0, r0, 1.0)["p_tilde"]
     assert np.allclose(np.log2(d2[g0.dna] / d1[g0.dna]), -1.0 - par.dil_c, atol=1e-9)
 
 
@@ -1265,15 +1265,16 @@ def test_integrator_reproduces_the_closed_form_for_every_gene():
     """dynamics.integrate and gdm.steady agree on the condition dependence.
 
     The two cannot agree gene by gene in absolute terms - gdm.steady carries no
-    per-gene production rate, so its c_i is relative to gene i's own reference,
+    per-gene production rate, so its p_tilde_i is relative to gene i's own reference,
     while the integrator carries molecules - so the constant between them is
     allowed to depend on the gene and forbidden to depend on the condition.
 
     The chromatin class is the sharp case.  Its trajectory is algebraic rather
-    than integrated, and the amount is p = c * v = s^(k_i - g) v^(1 - k_i - g);
-    dropping the v^(1 - k_i) factor silently moves every chromatin gene's volume
-    exponent from -k_i to -1, which is invisible at k_i = 1 and up to 0.36 log2
-    off at the edges of the measured titration spread.
+    than integrated, and the amount is p = p_tilde * v_tilde
+    = s^(k_i - g) v_tilde^(1 - k_i - g); dropping the v_tilde^(1 - k_i) factor
+    silently moves every chromatin gene's volume exponent from -k_i to -1,
+    which is invisible at k_i = 1 and up to 0.36 log2 off at the edges of the
+    measured titration spread.
     """
     import dynamics as D
 
@@ -1294,8 +1295,8 @@ def test_integrator_reproduces_the_closed_form_for_every_gene():
         out = D.integrate(par, g, rates, lambda t: v, lambda t: s, 400.0,
                           n_out=3, growth=gr, v0=v, s0=s)
         assert out["success"], out["message"]
-        st = gdm.steady(par, g, v, s, ref, gr)["c"]
-        off.append(np.log2(out["c"][:, -1] / st))
+        st = gdm.steady(par, g, v, s, ref, gr)["p_tilde"]
+        off.append(np.log2(out["p_tilde"][:, -1] / st))
     off = np.array(off)
     # the chromatin class carries no unit constant at all
     assert np.max(np.abs(off[:, g.dna])) < 1e-12, np.max(np.abs(off[:, g.dna]))
@@ -1337,9 +1338,9 @@ def test_every_resolvable_cell_deconvolves_to_a_valid_covariance():
     grp = df["group"].to_numpy()
 
     for key, cell in nm["cells"].items():
-        if cell["n"] >= MIN_DECONV:
+        if cell["N"] >= MIN_DECONV:
             rel = np.sqrt(1.0 / cell["weight"] - 1.0)
-            assert rel < 0.25, (key, cell["n"], rel)
+            assert rel < 0.25, (key, cell["N"], rel)
 
     bad = []
     for tier, m in (("measured", measured), ("imputed", ~measured)):
@@ -1418,14 +1419,14 @@ def test_mitoribosome_ploidy_spread_sits_at_its_measurement_floor():
 def test_the_pv_exponent_is_the_sum_of_the_six_step_exponents():
     """The step decomposition of the P/V exponent is exact, so its shares add to one.
 
-    log2 c is a product of six factors, so log2 c is a sum of six pieces, and the
-    published exponent - a no-intercept regression on log2(P/V) - is a linear
-    functional, so it is the sum of the six piece exponents.  That is what makes
-    Cov(k_piece, k)/Var(k) an exact partition of the exponent's variance rather
-    than a regression that happens to fit.  The dilution piece is -log2 v for
-    every gene outside the chromatin class, so its exponent is one number for all
-    of them, which is the check that these are the model's own factors and not a
-    re-fit of the exponent.
+    log2 p_tilde is a product of six factors, so it is a sum of six pieces,
+    and the published exponent - a no-intercept regression on log2(P/V) - is
+    a linear functional, so it is the sum of the six piece exponents.  That
+    is what makes Cov(k_piece, k)/Var(k) an exact partition of the exponent's
+    variance rather than a regression that happens to fit.  The dilution
+    piece is -log2 v_tilde for every gene outside the chromatin class, so its
+    exponent is one number for all of them, which is the check that these are
+    the model's own factors and not a re-fit of the exponent.
     """
     import fit as F
     import step_contributions as S
@@ -1585,15 +1586,15 @@ def test_the_dilution_channel_leaves_the_calibrated_model_untouched():
     TOTAL turnover, so the model's mass balance - production over volume times
     degradation alone - is the mu -> 0 limit.  That limit is exact for the
     quiescent hepatocyte the model is calibrated on, and it is what every
-    delivered prediction uses.  The term is carried as two rate ratios r_u, r_p
-    with turn = (v^k + growth r)/(1 + r), which is 1 at the reference condition
-    by construction, so turning it on can only move slopes and never the
-    reference state.
+    delivered prediction uses.  The term is carried as two rate ratios varrho_m, varrho_p
+    with turn = (v_tilde^k + growth varrho)/(1 + varrho), which is 1 at the
+    reference condition by construction, so turning it on can only move
+    slopes and never the reference state.
 
     The three assertions are: the default call reproduces the closed form the
     liver fit was made with to rounding, the turn factors are exactly the
-    degradation elasticities at r = 0, and the turn factors are exactly 1 at
-    the reference whatever r is.
+    degradation elasticities at varrho = 0, and the turn factors are exactly 1 at
+    the reference whatever varrho is.
     """
     import fit as F
     import targets as T
@@ -1604,28 +1605,28 @@ def test_the_dilution_channel_leaves_the_calibrated_model_untouched():
     free = ~g.dna
     ref = gdm.reference_state(par, g)
 
-    for v in (1.0, 2.164, 3.13):
-        s = gdm.steady(par, g, v, 1.0, ref)
-        u_closed = s["init"] * s["theta"] * v ** (-1.0 - g.kd)
-        c_closed = s["init"] * s["theta"] * s["rho"] * v ** (-1.0 - g.kd - g.kl)
-        assert np.allclose(s["u"][free], u_closed[free], rtol=1e-12), v
-        assert np.allclose(s["c"][free], c_closed[free], rtol=1e-12), v
-        assert np.allclose(s["turn_u"], v ** g.kd, rtol=1e-12), v
-        assert np.allclose(s["turn_c"], v ** g.kl, rtol=1e-12), v
+    for v_tilde in (1.0, 2.164, 3.13):
+        s = gdm.steady(par, g, v_tilde, 1.0, ref)
+        m_closed = s["init"] * s["theta"] * v_tilde ** (-1.0 - g.kd)
+        p_closed = s["init"] * s["theta"] * s["rho"] * v_tilde ** (-1.0 - g.kd - g.kl)
+        assert np.allclose(s["m_tilde"][free], m_closed[free], rtol=1e-12), v_tilde
+        assert np.allclose(s["p_tilde"][free], p_closed[free], rtol=1e-12), v_tilde
+        assert np.allclose(s["turn_m"], v_tilde ** g.kd, rtol=1e-12), v_tilde
+        assert np.allclose(s["turn_p"], v_tilde ** g.kl, rtol=1e-12), v_tilde
 
     # the reference condition is a fixed point of the term whatever the ratios
-    for r in (0.0, 0.333, 4.74, 1.0e9):
-        s = gdm.steady(par, g, 1.0, 1.0, ref, 1.0, r, r)
-        assert np.allclose(s["turn_u"], 1.0, atol=1e-12), r
-        assert np.allclose(s["turn_c"], 1.0, atol=1e-12), r
-        assert np.allclose(s["u"][free], s["init"][free] * s["theta"][free],
-                           rtol=1e-12), r
+    for varrho in (0.0, 0.333, 4.74, 1.0e9):
+        s = gdm.steady(par, g, 1.0, 1.0, ref, 1.0, varrho, varrho)
+        assert np.allclose(s["turn_m"], 1.0, atol=1e-12), varrho
+        assert np.allclose(s["turn_p"], 1.0, atol=1e-12), varrho
+        assert np.allclose(s["m_tilde"][free], s["init"][free] * s["theta"][free],
+                           rtol=1e-12), varrho
 
     # away from the reference a slow-turning-over gene is diluted, a fast one
-    # is not: the factor is the growth ratio at r -> infinity
+    # is not: the factor is the growth ratio at varrho -> infinity
     big = gdm.steady(par, g, 2.169, 1.0, ref, 0.76, 1.0e9, 1.0e9)
-    assert np.allclose(big["turn_u"], 0.76, rtol=1e-9), big["turn_u"][:3]
-    assert np.allclose(big["turn_c"], 0.76, rtol=1e-9), big["turn_c"][:3]
+    assert np.allclose(big["turn_m"], 0.76, rtol=1e-9), big["turn_m"][:3]
+    assert np.allclose(big["turn_p"], 0.76, rtol=1e-9), big["turn_p"][:3]
 
 
 def test_the_dilution_term_is_inside_the_measurement_error_of_every_rpe1_comparison():
@@ -1663,7 +1664,7 @@ def test_the_dilution_term_is_inside_the_measurement_error_of_every_rpe1_compari
     group = T.load_table(T.DATA)["group"].to_numpy()
     off = R.predicted(par, group, D.RPE1_RATIO, n_rep=4)
     on = R.predicted(par, group, D.RPE1_RATIO, n_rep=4, growth=D.GROWTH,
-                     r_u=hl["mrna"]["r"], r_p=hl["prot"]["r"])
+                     varrho_m=hl["mrna"]["varrho"], varrho_p=hl["prot"]["varrho"])
 
     # the term is large in the convention the model works in
     assert on["mrna"]["mean"] - off["mrna"]["mean"] > 0.05

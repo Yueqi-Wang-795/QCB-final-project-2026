@@ -49,7 +49,7 @@ def table(Y, group, label, quiet=False):
         ok = np.isfinite(a) & np.isfinite(b)
         sl = np.polyfit(-a[ok], b[ok], 1)
         rows.append({
-            "class": name, "n": int(m.sum()),
+            "class": name, "N": int(m.sum()),
             "k_mean": float(np.nanmean(p["k"][m])),
             "k_sd": float(np.nanstd(p["k"][m], ddof=1)),
             "r2_genome": float(np.nanmedian(p["r2_genome"][m])),
@@ -105,7 +105,7 @@ def main():
         Yn = gdm.add_measurement_noise(Ym, nm["tau"], nm["nu"], rng, scale=scale)
         acc.append(table(Yn, group, "", quiet=True))
     out = pd.concat(acc).groupby("class", sort=False).mean().reset_index()
-    out["n"] = out["n"].astype(int)
+    out["N"] = out["N"].astype(int)
     print("=" * 100)
     print("MODEL, with the measurement noise model on top (mean of %d draws)"
           % N_NOISE)

@@ -20,7 +20,7 @@
 
 1. RPE-1 的 mRNA 体积斜率均值。模型在 TPM 口径下给出 +0.157（肝解）与 +0.219（联合解），实测 −0.113。肝数据是纯蛋白质组，从没见过 mRNA 斜率，所以这是纯预测。发表的斜率是 $\log_2$ TPM 的斜率，而 TPM 是转录本占转录组的份额， $\eta$ 把每个转录本乘同一个因子，分子分母一起动，精确抵消，所以这个量完全不含 $\eta$。绝对浓度口径的均值则从 $\eta=0$ 的 −0.020 跑到 $\eta=1.5$ 的 +1.274。上一版把这个实测均值当成绝对浓度响应去解 $\eta=0.26$，才造出一个与爆发动力学的冲突，那个冲突不存在。真正的缺口是符号。模型的 TPM 均值随机器池体积弹性 $\alpha_V$ 单调上升，而在 $\alpha_V=0$ 这个下界上它已经是 −0.011，仍然高于实测的 −0.113。也就是说模型里高丰度转录本对体积的响应比平均转录本弱，因为池随体积长大，而携带大部分转录组的饱和启动子从池里得到的最少，RPE-1 里它们响应更强（单元测试 `test_the_rpe1_mean_mrna_size_slope_is_eta_free_and_misses`）。
 
-2. 蛋白体积响应离散的绝对尺度。肝 2n 体积比 2.164，RPE-1 是 2.169，两者要求同一个体积响应，而实测蛋白体积响应离散肝是 0.3219、RPE-1 是 0.2271，差 1.42 倍。模型自己在两个比值上给出 0.3067 与 0.3069，相差 0.1%，所以这个差是数据的性质而不是模型工作点的性质，任何参数向量都关不上。交付解的处理是把两个离散一起放大到 $\mathrm{sd} _ u=0.469$、 $\mathrm{sd} _ c=0.307$（mRNA 与蛋白体积响应的离散，代码键 `sd_u` 与 `sd_c`），于是阻尼的斜率、相关与比值都落进实测带。通道分解给出 $\sigma_1=0.4403$、 $\sigma_2=0.2379$、 $\rho _ {AD}=-0.7874$、比值 0.5404，数据要求 0.3704、0.2165、 $-0.8260$、0.5845，也就是核糖体通道要相对再涨 8%，通道相关要从 $-0.787$ 走到 $-0.826$（单元测试 `test_liver_and_rpe1_size_response_spread_are_the_same_model_quantity` 与 `test_damping_is_a_constraint_on_a_correlation_not_on_an_elasticity`）。
+2. 蛋白体积响应离散的绝对尺度。肝 2n 体积比 2.164，RPE-1 是 2.169，两者要求同一个体积响应，而实测蛋白体积响应离散肝是 0.3219、RPE-1 是 0.2271，差 1.42 倍。模型自己在两个比值上给出 0.3067 与 0.3069，相差 0.1%，所以这个差是数据的性质而不是模型工作点的性质，任何参数向量都关不上。交付解的处理是把两个离散一起放大到 $\mathrm{sd} _ m=0.469$、 $\mathrm{sd} _ p=0.307$（mRNA 与蛋白体积响应的离散，代码键 `sd_m` 与 `sd_p`），于是阻尼的斜率、相关与比值都落进实测带。通道分解给出 $\sigma_1=0.4403$、 $\sigma_2=0.2379$、 $\rho _ {AD}=-0.7874$、比值 0.5404，数据要求 0.3704、0.2165、 $-0.8260$、0.5845，也就是核糖体通道要相对再涨 8%，通道相关要从 $-0.787$ 走到 $-0.826$（单元测试 `test_liver_and_rpe1_size_response_spread_are_the_same_model_quantity` 与 `test_damping_is_a_constraint_on_a_correlation_not_on_an_elasticity`）。
 
 3. 峰度。 $\gamma$ 的峰度模型 2.9 对实测 6.7。2.9 是单次基因抽样的纯生物学峰度，也就是单元测试用的那一次抽样，叠上测量噪声之后 `scorecard.py` 报 4.697，肝单独解报 4.735，三个数是同一个量的不同口径。测量误差的重尾现在是三点的尺度污染，四个参数同时拟合三个重复差分的三个超越概率和第四矩，重现的重复差分峰度是 10.15，实测是 7.95、11.55 和 18.46，而肝自己的无模型误差峰度是 11.14，两者一致。要让 $\gamma$ 的峰度闭合，噪声的第四矩必须到 44.8，是肝里实测 11.14 的 4.0 倍。所以缺口在生物学的 $\gamma$ 分布上，而它是 $\gamma_i=1+(\eta+n u_i)X_s+v_iY_s$ 在 $u_i\in[0,1]$、 $v_i\in[0,1]$ 上的有界函数，峰度随 $\mathrm{sd\_lnw}$ 增大而下降，从一半的拟合值处的 4.5 掉到三倍处的 2.1，所以 $\mathrm{sd\_lnw}$ 在最优值的六倍范围内没有任何取值能到数据要的 6.7（单元测试 `test_the_gamma_kurtosis_gap_is_not_measurement_error`）。
 
@@ -34,7 +34,7 @@
 
 记号分四层，状态与驱动、两个池、逐基因量、全局参数。逐基因量全部从先验抽，一次都不进目标函数，全局参数才是拟合量。
 
-记号冲突已经清完，规则是三条。第一，浓度与体积比一律带波浪号：体积比是 $\tilde V$，mRNA 浓度是 $\tilde m$，蛋白浓度是 $\tilde p$（代码里 `gdm.steady` 的返回键仍叫 `v`、`u`、`c`）；局部指数的 $u_i$ 与 $v_i$ 永远是 $1-\theta_i$ 与 $1-\rho_i$。第二，速率常数与指数带说明下标： $k_i$ 是染色质滴定指数， $k_{\mathrm{tx},i}$ 是转录速率常数， $\Omega_i$ 是 ON 速率常数， $\omega_i$ 是 mRNA 降解速率， $a_i$ 只留给体积指数。第三，统计量不与模型量共用字母：样本量是 $N$，p 值是 $p_{\mathrm{val}}$，方差分析的效应量是 $\vartheta^2$，通道相关是 $\rho_{AD}$，稀释与降解速率之比是 $\varrho$。
+记号冲突已经清完，规则是三条。第一，浓度与体积比一律带波浪号：体积比是 $\tilde V$，mRNA 浓度是 $\tilde m$，蛋白浓度是 $\tilde p$（代码里 `gdm.steady` 的参数是 `v_tilde`，返回键是 `m_tilde` 与 `p_tilde`）；局部指数的 $u_i$ 与 $v_i$ 永远是 $1-\theta_i$ 与 $1-\rho_i$。第二，速率常数与指数带说明下标： $k_i$ 是染色质滴定指数， $k_{\mathrm{tx},i}$ 是转录速率常数， $\Omega_i$ 是 ON 速率常数， $\omega_i$ 是 mRNA 降解速率， $a_i$ 只留给体积指数。第三，统计量不与模型量共用字母：样本量是 $N$，p 值是 $p_{\mathrm{val}}$，方差分析的效应量是 $\vartheta^2$，通道相关是 $\rho_{AD}$，稀释与降解速率之比是 $\varrho$。
 
 状态与驱动
 
@@ -43,12 +43,12 @@
 | $m_i$ | 基因 $i$ 的 mRNA 量 | 分子数 |
 | $p_i$ | 基因 $i$ 的蛋白量 | 分子数 |
 | $V$ | 细胞体积 | 给定驱动 |
-| $\tilde V$ | 体积相对参考态的比 $V/V_0$，代码键 `v` | 无量纲 |
+| $\tilde V$ | 体积相对参考态的比 $V/V_0$，代码键 `v_tilde` | 无量纲 |
 | $s$ | 倍性相对参考态的比 $P/P_0$ | 无量纲 |
 | $g$ | 生长速率相对参考态的比 | 无量纲 |
 | $\mu$ | 生长速率， $dV/dt=\mu V$ | 给定驱动 |
-| $\tilde p_i$ | 蛋白浓度 $p_i/V$，代码键 `c` | 无量纲 |
-| $\tilde m$ | mRNA 浓度 $m_i/V$，代码键 `u` | 无量纲 |
+| $\tilde p_i$ | 蛋白浓度 $p_i/V$，代码键 `p_tilde` | 无量纲 |
+| $\tilde m$ | mRNA 浓度 $m_i/V$，代码键 `m_tilde` | 无量纲 |
 
 两个池
 
@@ -80,12 +80,12 @@
 | $\mathrm{demand} _ i$ | 翻译需求份额，全基因组归一到 1 | $\propto\exp(\mathrm{sd\_lndemand}\,z _ {2i})$ |
 | $M_i$ | 核糖体需求 | $\psi\,\mathrm{demand}_i\,\mathrm{init} _ i\,s\theta_i/(\theta _ {0,i}\tilde V^{kd_i})$ |
 | $S_i$ | 自身 mRNA 的自隔离 | $\kappa\,\mathrm{demand}_i/\overline{\mathrm{demand}}$ |
-| $kd_i$ | mRNA 降解的体积弹性 | $\mathcal{N}(\mathrm{kd\_mean},\mathrm{kd\_sd}^2)$ |
-| $kl_i$ | 蛋白降解的体积弹性 | $\mathcal{N}(\mathrm{kl\_mean},\mathrm{kl\_sd}^2)$ |
-| $k_i$ | 染色质滴定指数 | $1+\mathrm{sd} _ k z _ {3i}$，只作用于 dna 类 |
-| $\xi_i$ | 起始速率的生长弹性 | $\mathrm{sd} _ \xi z _ {4i}$ |
+| $kd_i$ | mRNA 降解的体积弹性 | $\mathrm{kd\_mean}+\mathrm{kd\_sd}\,z_{3i}$ |
+| $kl_i$ | 蛋白降解的体积弹性 | $\mathrm{kl\_mean}+\mathrm{kl\_sd}(\rho_{kl}z_{0i}+\sqrt{1-\rho_{kl}^2}\,z_{4i})$ |
+| $k_i$ | 染色质滴定指数 | $1+\mathrm{sd} _ k z _ {6i}$，只作用于 dna 类 |
+| $\xi_i$ | 起始速率的生长弹性 | $\mathrm{sd} _ \xi z _ {5i}$ |
 
-$z_{0i}$ 到 $z_{4i}$ 是五个独立的标准正态抽。 $z_{0i}$ 同时进 $\ln w_i$ 与 $\ln K_i$，这就是两类阈值相关的来源。 $\mathrm{cls}(i)$ 是基因 $i$ 所属的类， $\mathrm{grpmult}$ 是该类的 $\mathrm{sd\_lnw}$ 乘子。
+$z_{0i}$ 到 $z_{6i}$ 是七个独立的标准正态抽。 $z_{0i}$ 同时进 $\ln w_i$、 $\ln K_i$ 与 $kl_i$，这就是两类阈值相关以及蛋白降解弹性与机器通道相关的来源。 $\mathrm{cls}(i)$ 是基因 $i$ 所属的类， $\mathrm{grpmult}$ 是该类的 $\mathrm{sd\_lnw}$ 乘子。
 
 全局参数，交付值取自 `fit_joint.json`
 
@@ -109,6 +109,8 @@ $z_{0i}$ 到 $z_{4i}$ 是五个独立的标准正态抽。 $z_{0i}$ 同时进 $\
 | $\mathrm{sd}_k$ | 0.1628 | 染色质滴定指数的离散 | $[0,0.6]$ |
 | $\mathrm{dil}_c$ | 0.0656 | 染色质类沿体积与倍性联合轴的稀释 | $[0,0.4]$ |
 | $\mathrm{kd\_sd}$ | 0.1636 | mRNA 降解弹性的离散 | $[0,0.35]$ |
+| $\mathrm{kl\_sd}$ | 0.0000 | 蛋白降解弹性的离散 | $[0,0.5]$ |
+| $\rho_{kl}$ | 0.0000 | 蛋白降解弹性与启动子阈值驱动的相关 | $\lvert\rho_{kl}\rvert\le\tanh 2.5$ |
 | $n$ | 2 | 启动子 Hill 系数 | 固定 |
 | $\mathrm{sd}_\xi$ | 0 | 起始弹性 $\xi_i$ 的离散 | 固定，只属于雷帕霉素测试 |
 
@@ -217,16 +219,29 @@ $$
 \Lambda_i(V)=\Lambda_0\left(\frac{V}{V_0}\right)^{kl_i},\qquad \Lambda_0=\frac{\ln 2}{21.3\ \mathrm{h}}
 $$
 
-$kd$ 和 $kl$ 的均值由人 RPE-1 半衰期实测给出，不是拟合量（`turnover_prior.py`，带断言）。 $kd$ 的离散 $\mathrm{kd\_sd}$ 是拟合量， $kl$ 的离散 $\mathrm{kl\_sd}$ 固定为 0。
+$kd$ 和 $kl$ 的均值由人 RPE-1 半衰期实测给出，不是拟合量（`turnover_prior.py`，带断言）。 $kd$ 的离散 $\mathrm{kd\_sd}$ 是拟合量， $kl$ 的离散 $\mathrm{kl\_sd}$ 与它和启动子阈值驱动的相关 $\rho_{kl}$ 也是拟合量。
 
 | 量 | 值 | 来源 |
 |---|---|---|
 | kd_mean | −0.119 | 2497 个 mRNA 的降解弹性均值，实测 −0.1194 |
 | kd_sd | 0.164 联合解，0.170 肝解 | 拟合量，两种去卷积给 0.1108 与 0.126 |
 | kl_mean | +0.030 | 131 个可测蛋白的均值，实测 +0.0305 |
-| kl_sd | 0.000 | 不是实测，是肝数据逼出来的 |
+| kl_sd | 0.000 | 拟合量，交付解上为零，见下 |
+| rho_kl | 0.000 | 拟合量，交付解上为零，见下 |
 
-这里有三点需要说明。第一， $kd$ 的先验很弱，发表均值的重复信度只有 0.084，两种去卷积给出 0.1108（方差相减）和 0.126（Spearman-Brown），拟合落在两者外侧 0.04 到 0.06。第二， $\mathrm{kl\_sd}=0$ 是肝的约束。实测蛋白 $kl$ 离散是 0.349（Spearman-Brown）或 0.428（方差相减），而肝的去卷积蛋白体积斜率离散只有 0.3219， $\sqrt{0.170^2+0.349^2}=0.388$ 已经超过它，一个独立的 $kl$ 离散会吃掉整个机器通道。第三， $\mathrm{kd\_sd}$ 曾经是固定先验 0.111，现在放开成第 21 个参数，因为 mRNA 体积斜率与 $kd$ 的实测协方差要求一个更大的离散。
+这里有三点需要说明。第一， $kd$ 的先验很弱，发表均值的重复信度只有 0.084，两种去卷积给出 0.1108（方差相减）和 0.126（Spearman-Brown），拟合落在两者外侧 0.04 到 0.06。第二， $\mathrm{kl\_sd}$ 不能作为独立通道加进去，但也不是只能为零。实测蛋白 $kl$ 离散是 0.349（Spearman-Brown）或 0.428（方差相减），而肝的去卷积蛋白体积斜率离散只有 0.3219， $\sqrt{0.170^2+0.349^2}=0.388$ 已经超过它，一个独立的 $kl$ 离散会吃掉整个机器通道。独立性是错的，蛋白体积斜率对 $kl$ 的去卷积回归斜率是 $-0.162/0.460=-0.352$，而 $a_i=M_i-1-kd_i-kl_i$，所以
+
+$$
+\mathrm{Cov}(M,kl)=\mathrm{sd}(kl)^2-0.352\,\mathrm{sd}(kl)^2
+$$
+
+在 $\mathrm{sd}(kl)=0.304$ 上是 $+0.060$，在 0.349 上是 $+0.079$，实测要求的是正相关而不是独立。 $\rho_{kl}$ 就是这个协方差的来源，它把 $kl_i$ 挂在与 $\ln w_i$、 $\ln K_i$ 同一个驱动量 $z_{0i}$ 上，于是蛋白斜率的方差预算变成
+
+$$
+\mathrm{Var}(a)=\mathrm{Var}(M)+\mathrm{sd}(kd)^2+\mathrm{sd}(kl)^2+2\mathrm{Cov}(kd,kl)-2\mathrm{Cov}(M,kd)-2\mathrm{Cov}(M,kl)
+$$
+
+其中 $\mathrm{Cov}(M,kl)$ 那一项替 $\mathrm{sd}(kl)^2$ 付账。第三， $\mathrm{kd\_sd}$ 曾经是固定先验 0.111，现在放开成第 21 个参数，因为 mRNA 体积斜率与 $kd$ 的实测协方差要求一个更大的离散。
 
 放开之后肝自己给出了答案。把 $\mathrm{kd\_sd}$ 钉在几个值上、其余 20 个参数放开重新优化，从同一个交付解出发、 $\eta$ 在爆发带内自由，肝损失是
 
@@ -310,7 +325,7 @@ $$
 slope_i=\cdots-f_i\,kd_i-(1-f_i)\,k_\mu,\qquad f_i=\frac{\omega_i}{\omega_i+\mu}
 $$
 
-$f_i$ 是降解分数。`gdm.steady` 带着这一项（`r_u` 与 `r_p` 是 mRNA 与蛋白的稀释与降解速率之比 $\varrho$，默认都是 0， $\mathrm{turn}_u=(\tilde V^{kd}+\mathrm{growth}\,\varrho)/(1+\varrho)$ 与 $\mathrm{turn}_c=(\tilde V^{kl}+\mathrm{growth}\,\varrho)/(1+\varrho)$ 在参考条件下恒等于 1），`dilution.py` 用实测半衰期把它算出来。
+$f_i$ 是降解分数。`gdm.steady` 带着这一项（`varrho_m` 与 `varrho_p` 是 mRNA 与蛋白的稀释与降解速率之比 $\varrho$，默认都是 0， $\mathrm{turn}_m=(\tilde V^{kd}+\mathrm{growth}\,\varrho)/(1+\varrho)$ 与 $\mathrm{turn}_p=(\tilde V^{kl}+\mathrm{growth}\,\varrho)/(1+\varrho)$ 在参考条件下恒等于 1），`dilution.py` 用实测半衰期把它算出来。
 
 实测一侧。mRNA N 2536 个，可测 2526 个，中位 $T_{50}$ 4.75 h，降解分数中位 0.750、均值 0.719，中位 $\varrho=\mu/\omega$ 是 0.333，总周转弹性均值 −0.1799、sd 0.3672。蛋白 N 2018 个，可测 666 个，中位 $T_{50}$ 21.29 h，降解分数中位 0.000、均值 0.075，中位 $\varrho$ 是 4.740，总周转弹性均值 −0.0907、sd 0.2359。蛋白的中位半衰期就是倍增时间，所以它的降解速率测不出来，只能算纯稀释。模型带的是降解弹性而不是总周转弹性，这是它和实测之间唯一口径上的差别。
 
@@ -370,7 +385,7 @@ $\tau$ 差 2.7 倍。 $\tau$ 和 $\nu$ 按组与档的单元给出，在对数�
 
 ### 2.4 参数边界是模型的一部分
 
-`fit.py` 里 `THETA_BOUNDS` 的 21 项不是正则化，而是物理边界， $\eta\in[0,3]$， $\alpha_V,\beta_V\in[0,1.5]$， $\alpha_P,\beta_P\in[-0.5,0.5]$， $\mu_{\ln w}\in[-3,3]$， $\kappa\in[10^{-8},1]$， $\mathrm{sd}_k\in[0,0.6]$， $\mathrm{dil} _ c\in[0,0.4]$， $\mathrm{kd\_sd}\in[0,0.35]$。旧的无界拟合会把 $\mathrm{sd\_lnk}$ 送到 14，让核糖体占据率双峰化（41% 的基因 $\rho>0.9$，46% 的基因 $\rho<0.1$），那是无约束方向而不是生物学。
+`fit.py` 里 `THETA_BOUNDS` 的 23 项不是正则化，而是物理边界， $\eta\in[0,3]$， $\alpha_V,\beta_V\in[0,1.5]$， $\alpha_P,\beta_P\in[-0.5,0.5]$， $\mu_{\ln w}\in[-3,3]$， $\kappa\in[10^{-8},1]$， $\mathrm{sd}_k\in[0,0.6]$， $\mathrm{dil} _ c\in[0,0.4]$， $\mathrm{kd\_sd}\in[0,0.35]$， $\mathrm{kl\_sd}\in[0,0.5]$， $\lvert\rho _ {kl}\rvert\le\tanh 2.5$。旧的无界拟合会把 $\mathrm{sd\_lnk}$ 送到 14，让核糖体占据率双峰化（41% 的基因 $\rho>0.9$，46% 的基因 $\rho<0.1$），那是无约束方向而不是生物学。
 
 ## 3. 肝单独拟合
 
@@ -378,7 +393,7 @@ $\tau$ 差 2.7 倍。 $\tau$ 和 $\nu$ 按组与档的单元给出，在对数�
 
 ### 3.1 参数
 
-21 个参数，其中 20 个是池与阈值的形状，第 21 个是 mRNA 降解弹性的离散 $\mathrm{kd\_sd}$。
+23 个参数，其中 20 个是池与阈值的形状，第 21 个是 mRNA 降解弹性的离散 $\mathrm{kd\_sd}$，第 22 与第 23 个是蛋白降解弹性的离散 $\mathrm{kl\_sd}$ 和它与启动子阈值驱动的相关 $\rho_{kl}$。
 
 | 参数 | 值 | 含义 |
 |---|---|---|
@@ -394,6 +409,7 @@ $\tau$ 差 2.7 倍。 $\tau$ 和 $\nu$ 按组与档的单元给出，在对数�
 | $\mathrm{sd}_k$ | 0.163 | 染色质滴定指数的离散 |
 | $\mathrm{dil}_c$ | 0.066 | 染色质类沿体积与倍性联合轴的稀释 |
 | $\mathrm{kd\_sd}$ | 0.170 | mRNA 降解弹性的离散，拟合量，见 1.4 节 |
+| $\mathrm{kl\_sd}$ / $\rho_{kl}$ | 0.000 / 0.000 | 蛋白降解弹性的离散与它和启动子阈值驱动的相关，拟合量，见 1.4 节 |
 | $n$ | 2（固定） | 启动子 Hill 系数 |
 | $\alpha_g$ / $\beta_g$ / $\mathrm{sd}_\xi$ | 0 / 0 / 0（固定） | 只属于雷帕霉素测试 |
 
@@ -521,6 +537,7 @@ $\tau$ 差 2.7 倍。 $\tau$ 和 $\nu$ 按组与档的单元给出，在对数�
 | $\mathrm{sd}_k$ | 0.163 | 0.163 | 染色质滴定指数的离散 |
 | $\mathrm{dil}_c$ | 0.066 | 0.066 | 染色质类沿体积与倍性联合轴的稀释 |
 | $\mathrm{kd\_sd}$ | 0.170 | 0.164 | mRNA 降解弹性的离散 |
+| $\mathrm{kl\_sd}$ / $\rho_{kl}$ | 0.000 / 0.000 | 0.000 / 0.000 | 蛋白降解弹性的离散与它和启动子阈值驱动的相关 |
 
 组均值 $\mu_{\ln w}$ 几乎不动，`other` −2.006、`mitochondrion` −1.677、`ribosome` −2.245、`mitoribosome` −1.979。
 
@@ -726,7 +743,7 @@ mRNA 到蛋白体积斜率的传递，是把蛋白斜率对 mRNA 斜率回归，
 
 阻尼闭合了。肝解给的是斜率 0.694、相关 0.932、离散比 0.745，斜率跑出目标带 0.5587 到 0.6084，这正是联合拟合付出的 0.684 肝损失买到的东西。联合解给 0.586、0.891、0.658，数据是 0.596、0.941、0.634。斜率差 0.010（目标容差 0.025），相关差 0.050，离散比差 0.024。酵母一侧同样闭合，模型 0.590、0.891、0.663 对实测 0.571、0.643、0.889。
 
-没闭合的是绝对尺度。模型 $\mathrm{sd}_c=0.316$，RPE-1 实测全集 0.2271、匹配集 0.2067，宽 1.39 到 1.53 倍。数据要求 $\mathrm{sd}_c/\mathrm{sd}_u=0.634$，模型给 0.658，比值只差 4%，但两个离散都比实测宽，因为肝把同一个模型量钉在 0.3219（见 4.1 节）。
+没闭合的是绝对尺度。模型 $\mathrm{sd}_p=0.316$，RPE-1 实测全集 0.2271、匹配集 0.2067，宽 1.39 到 1.53 倍。数据要求 $\mathrm{sd}_p/\mathrm{sd}_m=0.634$，模型给 0.658，比值只差 4%，但两个离散都比实测宽，因为肝把同一个模型量钉在 0.3219（见 4.1 节）。
 
 ### 4.1 三个实测的体积响应离散是同一个模型量
 
@@ -795,7 +812,7 @@ $$
 | 数据隐含的 $\mathrm{sd}(kl)$ | | 0.304 |
 | 半衰期去卷积的 $\mathrm{sd}(kl)$ | | 0.428 |
 
-模型这一项是零，因为 $\mathrm{kl\_sd}$ 固定为 0，这是 1.4 节量过的那件事。数据要的是 0.304，而 1.4 节算出 $\sqrt{0.170^2+0.304^2}=0.348$ 已经超过肝的蛋白体积指数离散 0.3219，所以把它加进去会吃掉整个机器通道。这条缝是肝与 RPE-1 之间的，不是拟合没找到。
+模型这一项在交付解上是零，因为交付解的 $\mathrm{kl\_sd}$ 是 0。数据要的是 0.304。1.4 节量过，一个独立的 $kl$ 离散会吃掉整个机器通道，而 RPE-1 的协方差要求它与机器通道正相关，这个结构由 $\rho_{kl}$ 承担。
 
 翻译通道的大小，也就是蛋白斜率减 mRNA 斜率的离散。
 
@@ -874,7 +891,7 @@ ON 与 OFF 在模型里大小相等符号相反，都等于 $X_v$。RAB7A 的比
 
 两个独立数据集的匹配基因集，两侧误差都去掉。
 
-| 来源 | slope | corr | sd_u | sd_c | ratio |
+| 来源 | slope | corr | sd_m | sd_p | ratio |
 |---|---|---|---|---|---|
 | RPE-1 G1 | 0.596 | 0.941 | 0.326 | 0.207 | 0.634 |
 | RPE-1 G2 | 0.548 | 0.952 | 0.326 | 0.188 | 0.576 |
@@ -896,7 +913,7 @@ $$
 \mathrm{sd}(a)^2=\mathrm{sd}(ms)^2+\mathrm{sd}(d)^2+2r\,\mathrm{sd}(ms)\,\mathrm{sd}(d)\ \ge\ \mathrm{sd}(ms)^2(1-r^2),\qquad r=\mathrm{corr}(ms,d)
 $$
 
-实测 $\mathrm{sd}_c/\mathrm{sd}_u=0.634$ 要求 $|r|\ge 0.774$，肝最优解的 $r=-0.679$ 已经比旧版的 $+0.22$ 近得多但还没进界（单元测试 `test_damping_is_a_constraint_on_a_correlation_not_on_an_elasticity`）。
+实测 $\mathrm{sd}_p/\mathrm{sd}_m=0.634$ 要求 $|r|\ge 0.774$，肝最优解的 $r=-0.679$ 已经比旧版的 $+0.22$ 近得多但还没进界（单元测试 `test_damping_is_a_constraint_on_a_correlation_not_on_an_elasticity`）。
 
 真正的杠杆是自竞争 $\kappa$。肝最优解自己就把 $\kappa$ 放在 0.9996，等于开着。关掉它（ $\kappa=10^{-4}$）占据率斜率的离散从 0.166 掉到 0.050，阻尼斜率从 0.694 涨到 1.039，肝损失要付 667。重优化另外二十个参数之后仍然高出 2.11，所以阻尼是一次联合重拟合而不是单参数开关（单元测试 `test_ribosome_self_competition_is_the_lever_behind_the_damping`）。
 
@@ -976,11 +993,11 @@ $$
 
 阻尼的斜率、相关、离散比都闭合了。阻尼这一侧剩下三条缝，全部有单元测试钉住。另有两条与阻尼无关的缝在第 0 节，峰度与核糖体类的 $\delta$ 均值。
 
-第一是蛋白体积响应离散的绝对尺度。肝 2n 体积比 2.164（ $\log_2$ 是 1.114），RPE-1 体积比 2.169（ $\log_2$ 是 1.117），两者要求同一个体积响应。实测蛋白体积斜率离散肝是 0.3219，RPE-1 是 0.2271（全集）或 0.207（匹配集），差 1.42 到 1.56 倍。模型自己在两个比值下给出 0.3067 与 0.3069，单元测试 `test_liver_and_rpe1_size_response_spread_are_the_same_model_quantity` 断言两者相差小于 1%，所以这个差是数据的性质，不是模型工作点的性质，任何参数向量都关不上。联合解的处理是把两个离散一起放大， $\mathrm{sd}_u=0.469$（实测 0.405）， $\mathrm{sd}_c=0.307$（实测 0.207）。比值 0.654 对 0.634 只差 3%，斜率 0.585 对 0.596 只差 0.011，但 $\mathrm{sd}_c$ 仍然宽 1.48 倍。
+第一是蛋白体积响应离散的绝对尺度。肝 2n 体积比 2.164（ $\log_2$ 是 1.114），RPE-1 体积比 2.169（ $\log_2$ 是 1.117），两者要求同一个体积响应。实测蛋白体积斜率离散肝是 0.3219，RPE-1 是 0.2271（全集）或 0.207（匹配集），差 1.42 到 1.56 倍。模型自己在两个比值下给出 0.3067 与 0.3069，单元测试 `test_liver_and_rpe1_size_response_spread_are_the_same_model_quantity` 断言两者相差小于 1%，所以这个差是数据的性质，不是模型工作点的性质，任何参数向量都关不上。联合解的处理是把两个离散一起放大， $\mathrm{sd}_m=0.469$（实测 0.405）， $\mathrm{sd}_p=0.307$（实测 0.207）。比值 0.654 对 0.634 只差 3%，斜率 0.585 对 0.596 只差 0.011，但 $\mathrm{sd}_p$ 仍然宽 1.48 倍。
 
 第二是 RPE-1 的 mRNA 均值。数据口径下模型的 TPM 均值是 +0.2186，实测 −0.1135，差 0.332，发表误差是 0.148。这一项与 $\eta$ 无关， $\alpha_V=0$ 时模型已经高过实测 0.011（单元测试 `test_the_rpe1_mean_mrna_size_slope_is_eta_free_and_misses`）。两个数据集自己对 mRNA 均值的符号也不一致，RPE-1 是 −0.1135 而酵母是 +0.0420（单元测试 `test_the_two_datasets_disagree_on_the_mean_mrna_size_slope`）。所以这一项不是阻尼能买的。
 
-第三是核糖体通道的相关性。4.2 节的界要求 $|r|\ge0.774$，肝最优解做到 $-0.679$，联合解做到 $-0.787$。`damping_analysis.py` 的通道分解是 $\sigma_1=0.4403$、 $\sigma_2=0.2379$、 $\rho_{AD}=-0.7874$、比值 0.5404，数据要求 0.3704、0.2165、 $-0.8260$、0.5845。核糖体通道只差 8%，机器通道宽 19%，相关性差 0.039。`damping_scan.json` 的 13 行全部满足 $|r|\ge\sqrt{1-q^2}$，其中 $q=\mathrm{sd}_c/\mathrm{sd}_u$ 是蛋白与 mRNA 体积响应离散之比， $q\le0.70$ 的行 $|r|\ge0.77$。单元测试 `test_the_liver_already_carries_more_ribosome_channel_than_the_damping_needs`。
+第三是核糖体通道的相关性。4.2 节的界要求 $|r|\ge0.774$，肝最优解做到 $-0.679$，联合解做到 $-0.787$。`damping_analysis.py` 的通道分解是 $\sigma_1=0.4403$、 $\sigma_2=0.2379$、 $\rho_{AD}=-0.7874$、比值 0.5404，数据要求 0.3704、0.2165、 $-0.8260$、0.5845。核糖体通道只差 8%，机器通道宽 19%，相关性差 0.039。`damping_scan.json` 的 13 行全部满足 $|r|\ge\sqrt{1-q^2}$，其中 $q=\mathrm{sd}_p/\mathrm{sd}_m$ 是蛋白与 mRNA 体积响应离散之比， $q\le0.70$ 的行 $|r|\ge0.77$。单元测试 `test_the_liver_already_carries_more_ribosome_channel_than_the_damping_needs`。
 
 ## 8. 跨轴外推
 
@@ -1059,7 +1076,7 @@ $$
 
 脚本是 `ode_test.py`。
 
-积分稳态与闭式解的对比用了六个条件， `gdm.steady` 的三个驱动（代码键 `v`、`s`、`growth`）分别是 (1,1,1)、(2.169,1,1)、(0.58,1,1)、(1.5,2,1)、(1.5,1,1.6)、(1.5,1,0.6)，去掉每基因常数后最大偏差 3.92e-06。两者不能逐基因绝对一致，因为 `gdm.steady` 不带逐基因产率，它的 $\tilde p_i$ 相对基因自己的参考态，而积分器带分子数。两者之间的常数是
+积分稳态与闭式解的对比用了六个条件， `gdm.steady` 的三个驱动（代码键 `v_tilde`、`s`、`growth`）分别是 (1,1,1)、(2.169,1,1)、(0.58,1,1)、(1.5,2,1)、(1.5,1,1.6)、(1.5,1,0.6)，去掉每基因常数后最大偏差 3.92e-06。两者不能逐基因绝对一致，因为 `gdm.steady` 不带逐基因产率，它的 $\tilde p_i$ 相对基因自己的参考态，而积分器带分子数。两者之间的常数是
 
 $$
 \frac{\psi\,\mathrm{demand}_i}{\Lambda_0\,\theta_{0,i}}
@@ -1203,7 +1220,7 @@ $PY test_limits.py                           # 一致性单元测试，共 39 �
 | `rapamycin_test.py` | 雷帕霉素样本外检验 |
 | `ode_test.py` | ODE 数值积分检验 |
 | `turnover_prior.py` | 降解弹性先验，来自 RPE-1 半衰期 |
-| `dilution.py` | 生长稀释通道，用实测 RPE-1 半衰期算 $r_u$ 与 $r_p$，并给出开与关的对照 |
+| `dilution.py` | 生长稀释通道，用实测 RPE-1 半衰期算 $\varrho_m$ 与 $\varrho_p$，并给出开与关的对照 |
 | `step_contributions.py` | 把 P/V 指数拆成六个步骤的贡献，并与数据的方差分析对照 |
 | `mitorib_bound.py` | 线粒体核糖体类乘子下界的代价，放宽十倍后重优化 |
 | `starved_branch.py` | 关掉两道护栏后从交付解与饿死点重新优化，量出护栏的代价 |
@@ -1224,7 +1241,7 @@ $PY test_limits.py                           # 一致性单元测试，共 39 �
 | `pin_costs.json` | `refit_final.py` 里钉住单个参数的重新优化记录 |
 | `starved_branch.json` | `starved_branch.py` 的完整记录，两道护栏关掉后的两条分支 |
 | `step_contributions.json` | `step_contributions.py` 的完整记录，分类别的步骤均值、离散、方差份额与 RPE-1 的步骤分解 |
-| `dilution.json` | `dilution.py` 的完整记录，半衰期比值 $r_u$ 与 $r_p$、总周转弹性、开与关的全部预测 |
+| `dilution.json` | `dilution.py` 的完整记录，半衰期比值的中位 `varrho_median_measurable`、总周转弹性、开与关的全部预测 |
 
 检验产物全部由 `fit_joint.json` 生成，分别是 `fit_joint_scorecard.json`、`rpe1_test_joint.json`、`scorecard_joint.log`、`rpe1_test_joint.log`、`burst_test_joint.log`、`rapamycin_test_joint.log`、`ode_test_joint.log`、`damping_analysis_joint.log`、`step_contributions_joint.log`、`group_vs_genome_joint.log`、`cross_axis_scan_joint.log`、`refit_means_joint.log`、`mitorib_bound_joint.log`、`starved_branch_joint.log`、`test_run.log`。肝单独解的对照是 `fit_local_scorecard.json`、`rpe1_test_local.json`、`scorecard_local.log`、`rpe1_test_local.log`、`burst_test_local.log`、`rapamycin_test_local.log`、`ode_test_local.log`、`damping_analysis_local.log`、`step_contributions_local.log`。
 

@@ -6,7 +6,7 @@ Design rules that keep the fit honest
   five group means of delta, the five group standard deviations of gamma, the
   four overall moments (mean/sd of gamma and delta), corr(delta, gamma), and
   five quantiles (5/25/50/75/95%) of each of a, gamma and delta.  That is 35
-  numbers for 21 parameters, so the problem is still strongly over-determined
+  numbers for 23 parameters, so the problem is still strongly over-determined
   and the quantiles are a genuine shape constraint rather than a free lunch.
   The chromatin class carries only two parameters of its own - the spread of its
   genome-titration exponent and its dilution along the joint volume x ploidy
@@ -17,9 +17,11 @@ Design rules that keep the fit honest
   location is either fixed by an independent dataset (mRNA degradation
   elasticity from human RPE-1, demand spread and error tail from the yeast and
   RPE-1 expression data) or is the group identity itself.  Their spreads are
-  fitted, with one exception: kl_sd stays at its measured value of zero, because
-  the liver and the RPE-1 damping correlation both refuse a protein-turnover
-  spread and the two RPE-1 datasets then disagree with each other.  kd_sd is
+  fitted, with one exception: kl_sd is fitted together with rho_kl_kd, the
+  correlation of the protein degradation elasticity with the mRNA degradation
+  elasticity, because the liver's protein size-slope budget refuses an
+  independent kl spread while the RPE-1 covariance of the protein volume slope
+  with kl demands one.  kd_sd is
   fitted because the half-life measurement cannot pin it - at 8.4% reliability
   its three estimators give 0.110, 0.126 and 0.148 - while the RPE-1 regression
   of the mRNA volume slope on the degradation elasticity implies 0.211, so the
@@ -163,7 +165,7 @@ def data_targets(ex: pd.DataFrame, df: pd.DataFrame) -> dict:
     out.update(contrast_stats(T.reconstruct(df)))
     for name, sub in ex.groupby("group"):
         out["group"][name] = {
-            "n": int(len(sub)),
+            "N": int(len(sub)),
             "gamma_mean": float(sub["gamma"].mean()),
             "gamma_sd": float(sub["gamma"].std(ddof=1)),
             "delta_mean": float(sub["delta"].mean()),
@@ -178,8 +180,9 @@ def unpack(theta: np.ndarray) -> Params:
     The turnover *locations* are not in the vector: kd_mean and kl_mean are
     measured in human RPE-1 and enter through gdm.KD_MEAN / gdm.KL_MEAN.  Their
     spreads are treated like every other prior spread - entry 20 is the spread of
-    the mRNA degradation elasticity, fitted, and kl_sd stays at its measured
-    value of zero because the liver and the damping correlation both refuse it.
+    the mRNA degradation elasticity, entry 21 the spread of the protein
+    degradation elasticity and entry 22 the arctanh of its correlation with the
+    mRNA degradation elasticity.
     Entries 15-17 are the class-specific multipliers of the promoter-threshold
     spread, with 'other' as the reference class, entry 18 is the spread of the
     genome-titration exponent of the chromatin class and entry 19 its dilution
@@ -195,6 +198,8 @@ def unpack(theta: np.ndarray) -> Params:
     sd_k = float(theta[18]) if theta.size > 18 else 0.0
     dil_c = float(theta[19]) if theta.size > 19 else 0.0
     kd_sd = float(theta[20]) if theta.size > 20 else gdm.KD_SD
+    kl_sd = float(theta[21]) if theta.size > 21 else gdm.KL_SD
+    rho_kl_kd = float(np.tanh(theta[22])) if theta.size > 22 else 0.0
     return Params(
         chi=float(chi),
         psi=float(psi),
@@ -224,6 +229,8 @@ def unpack(theta: np.ndarray) -> Params:
         sd_k=sd_k,
         dil_c=dil_c,
         kd_sd=kd_sd,
+        kl_sd=kl_sd,
+        rho_kl_kd=rho_kl_kd,
     )
 
 
@@ -252,11 +259,13 @@ def pack(par: Params) -> np.ndarray:
             par.sd_k,
             par.dil_c,
             par.kd_sd,
+            par.kl_sd,
+            np.arctanh(np.clip(par.rho_kl_kd, -0.999, 0.999)),
         ]
     )
 
 
-LAYOUT = 7
+LAYOUT = 8
 
 # Physical bounds on the optimiser vector.  They are part of the model, not a
 # regulariser: without them the optimiser reaches several targets by walking into
@@ -280,6 +289,8 @@ THETA_BOUNDS = (
     + [(0.0, 0.6)]                           # sd_k
     + [(0.0, 0.4)]                           # dil_c
     + [(0.0, 0.35)]                          # kd_sd
+    + [(0.0, 0.5)]                           # kl_sd
+    + [(-2.5, 2.5)]                          # arctanh rho_kl_kd
 )
 
 
@@ -302,6 +313,9 @@ def migrate_theta(theta, layout: int | None = None) -> np.ndarray:
     layout 5: layout 4 plus sd_k, the spread of the chromatin titration exponent
     layout 6: layout 5 plus dil_c, the joint-axis dilution of the chromatin class
     layout 7: layout 6 plus kd_sd, the spread of the mRNA degradation elasticity
+    layout 8: layout 7 plus kl_sd, the spread of the protein degradation
+              elasticity, and arctanh rho_kl_kd, its correlation with the
+              mRNA degradation elasticity
     """
     th = np.asarray(theta, dtype=float)
     if layout is None:
@@ -323,6 +337,8 @@ def migrate_theta(theta, layout: int | None = None) -> np.ndarray:
         th = np.concatenate([th, [0.0]])
     if th.size == 20:
         th = np.concatenate([th, [gdm.KD_SD]])
+    if th.size == 21:
+        th = np.concatenate([th, [gdm.KL_SD, 0.0]])
     return th
 
 
@@ -336,11 +352,13 @@ def load_json(path: str) -> tuple[np.ndarray, Params]:
 
 class Objective:
     def __init__(self, group: np.ndarray, tau: np.ndarray, nu: np.ndarray,
-                 eta_fixed: float | None = None, noise_tail: tuple | None = None):
+                 eta_fixed: float | None = None, noise_tail: tuple | None = None,
+                 kl_fixed: float | None = None):
         self.group = np.asarray(group)
         self.tau = np.asarray(tau, dtype=float)
         self.nu = np.asarray(nu, dtype=float)
         self.eta_fixed = eta_fixed
+        self.kl_fixed = kl_fixed
         self.base = np.random.default_rng(SEED_GENES)
         self.noise_rng = np.random.default_rng(SEED_NOISE)
         self.z = self.base.normal(size=(self.group.size, 7))
@@ -364,7 +382,8 @@ class Objective:
         d = np.exp(par.sd_lndemand * z[:, 2])
         demand = d / d.sum()
         kd = par.kd_mean + par.kd_sd * z[:, 3]
-        kl = par.kl_mean + par.kl_sd * z[:, 4]
+        kl = par.kl_mean + par.kl_sd * (par.rho_kl_kd * z[:, 3]
+                                        + np.sqrt(1.0 - par.rho_kl_kd**2) * z[:, 4])
         xi = par.sd_xi * z[:, 5]
         k = 1.0 + par.sd_k * z[:, 6]
         return gdm.Genes(
@@ -424,6 +443,8 @@ class Objective:
         par = unpack(theta)
         if self.eta_fixed is not None:
             par = gdm.copy_params(par, eta=self.eta_fixed)
+        if self.kl_fixed is not None:
+            par = gdm.copy_params(par, kl_sd=self.kl_fixed)
         if not np.isfinite(par.chi) or par.sd_lnw < 1e-3 or par.sd_lnk < 1e-3:
             return 1e9
         try:
@@ -482,16 +503,16 @@ def main():
     df, ex, nm = load()
     tgt = data_targets(ex, df)
     for name, t in nm["tiers"].items():
-        print("noise %-8s n=%4d  tau %.4f  nu %.4f" % (name, t["n"], t["tau"], t["nu"]))
+        print("noise %-8s N=%4d  tau %.4f  nu %.4f" % (name, t["N"], t["tau"], t["nu"]))
     print("       interaction predicted from noise alone %.4f"
           % nm["interaction_noise_sd"])
     for name, t in nm["tail"].items():
         if not isinstance(t, dict):
             continue
-        print("tail  %-9s n=%5d  kurtosis %6.2f  P(|z|>3) %.4f  t df %.2f"
-              % (name, t["n"], t["kurtosis"], t["p_gt3"], t["t_df"]))
-    print("       contamination fitted to the three: p1 %.4f  p2 %.5f  k1 %.3f"
-          "  k2 %.3f  kurtosis %.2f  (loss %.4f)"
+        print("tail  %-9s N=%5d  kurtosis %6.2f  P(|z|>3) %.4f  t df %.2f"
+              % (name, t["N"], t["kurtosis"], t["p_gt3"], t["t_df"]))
+    print("       contamination fitted to the three: pi1 %.4f  pi2 %.5f  phi1 %.3f"
+          "  phi2 %.3f  kurtosis %.2f  (loss %.4f)"
           % (nm["noise_tail"][0], nm["noise_tail"][1], nm["noise_tail"][2],
              nm["noise_tail"][3], nm["tail"]["kurtosis"], nm["tail"]["loss"]))
     obj = Objective(df["group"].to_numpy(), nm["tau"], nm["nu"],

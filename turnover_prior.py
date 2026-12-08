@@ -83,8 +83,8 @@ def summarise(df: pd.DataFrame, label: str) -> dict:
     raw = raw[np.isfinite(raw)]
     return {
         "label": label,
-        "n_total": int(len(df)),
-        "n_measurable": int(e.size),
+        "N_total": int(len(df)),
+        "N_measurable": int(e.size),
         "elasticity_mean": float(e.mean()),
         "elasticity_sd": float(e.std(ddof=1)),
         "elasticity_median": float(np.median(e)),
@@ -146,7 +146,7 @@ def deconvolve(k1: np.ndarray, k2: np.ndarray) -> dict:
     raw = robust_sd(km)
     sd = float(km.std(ddof=1))
     return {
-        "n": int(km.size), "mean": float(km.mean()), "median": float(np.median(km)),
+        "N": int(km.size), "mean": float(km.mean()), "median": float(np.median(km)),
         "sd_raw": raw, "sd_mean": sd, "err_mean": err,
         "reliability": r, "reliability_mean": rm,
         "sd_true_spearman": float(raw * np.sqrt(max(0.0, rm))),
@@ -184,7 +184,7 @@ def main() -> None:
 
     m = mrna_deconvolved()
     p = protein_deconvolved()
-    print("mRNA degradation elasticity with volume, n = %d" % m["n"])
+    print("mRNA degradation elasticity with volume, N = %d" % m["N"])
     print("  mean %+.4f  median %+.4f   gdm.KD_MEAN %+.3f" % (m["mean"], m["median"], gdm.KD_MEAN))
     print("  robust sd %.4f  sd %.4f  error of the mean %.4f"
           % (m["sd_raw"], m["sd_mean"], m["err_mean"]))
@@ -202,7 +202,7 @@ def main() -> None:
     print("  the fitted kd_sd is not one of these three: it is the liver's own")
     print("  answer, and it is reported against them by the unit tests.")
     print()
-    print("protein degradation elasticity with volume, n = %d (T50 < 12 h)" % p["n"])
+    print("protein degradation elasticity with volume, N = %d (T50 < 12 h)" % p["N"])
     print("  mean %+.4f  median %+.4f   gdm.KL_MEAN %+.3f" % (p["mean"], p["median"], gdm.KL_MEAN))
     print("  robust sd %.4f  sd %.4f  error of the mean %.4f"
           % (p["sd_raw"], p["sd_mean"], p["err_mean"]))

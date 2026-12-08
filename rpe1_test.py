@@ -4,7 +4,7 @@ The model is calibrated on the mouse liver 2x2 only.  Nothing here is fitted.
 The liver fit fixes dimensionless properties of the regulatory network -- how
 much machinery and how many ribosomes a cell holds relative to its own
 promoters and messages -- so a different cell type is evaluated on its *own*
-volume scale: v = 1 is that cell type's smallest cell and v is the volume
+volume scale: v_tilde = 1 is that cell type's smallest cell and v_tilde is the volume
 relative to it.  Anchoring every cell type to the hepatocyte volume instead
 would make the prediction an artefact of absolute size, because the promoter
 thresholds are fixed in units of the reference machinery pool and the response
@@ -13,8 +13,8 @@ therefore drifts as the pool grows.
 The two distributions are comparable because the model separates the two
 modalities:
 
-    mRNA      u_i ~ theta_i * v^(-1 - kd_i)
-    protein   c_i ~ theta_i * rho_i * v^(-1 - kd_i - kl_i)
+    mRNA      m_tilde_i ~ theta_i * v_tilde^(-1 - kd_i)
+    protein   p_tilde_i ~ theta_i * rho_i * v_tilde^(-1 - kd_i - kl_i)
 
 so the translation step adds exactly  v_i * Y_v - kl_i  to the protein slope.
 The prediction is therefore that the protein slope distribution is the mRNA
@@ -60,7 +60,7 @@ def _clean(x) -> np.ndarray:
 def _stats(x) -> dict:
     x = _clean(x)
     q = np.quantile(x, [0.05, 0.25, 0.50, 0.75, 0.95])
-    return {"n": int(x.size), "mean": float(x.mean()), "sd": float(x.std(ddof=1)),
+    return {"N": int(x.size), "mean": float(x.mean()), "sd": float(x.std(ddof=1)),
             "q05": float(q[0]), "q25": float(q[1]), "q50": float(q[2]),
             "q75": float(q[3]), "q95": float(q[4])}
 
@@ -80,7 +80,7 @@ def _damping(mrna, prot, err_mrna2: float, err_prot2: float = 0.0) -> dict:
     the error in both variables.
 
     The three corrected numbers are reported together because they are only
-    meaningful together: slope_c = corr_true * sd_ratio_true.  They are all
+    meaningful together: slope_p = corr_true * sd_ratio_true.  They are all
     computed on the matched gene set - the genes that have both an mRNA and a
     protein slope - whose spreads are narrower than the full sets'.  Quoting a
     deconvolved spread from the full mRNA set next to one from the full protein
@@ -96,7 +96,7 @@ def _damping(mrna, prot, err_mrna2: float, err_prot2: float = 0.0) -> dict:
     cov = r * np.sqrt(vm * vp)
     att = np.sqrt(max(1e-12, vm - err_mrna2)) / np.sqrt(vm)
     vm_t, vp_t = max(0.0, vm - err_mrna2), max(0.0, vp - err_prot2)
-    return {"n": int(m.size), "slope": float(b[0]), "intercept": float(b[1]),
+    return {"N": int(m.size), "slope": float(b[0]), "intercept": float(b[1]),
             "corr": r, "sd_ratio": float(np.sqrt(vp / vm)),
             "slope_corrected": float(b[0] / att**2), "attenuation": float(att),
             "sd_m_true": float(np.sqrt(vm_t)), "sd_p_true": float(np.sqrt(vp_t)),
@@ -139,7 +139,7 @@ def measured() -> dict:
 
     mm = m.merge(gm[["Protein", "Gene"]], left_on="Gene", right_on="Gene",
                  how="inner").merge(p, on="Protein", how="inner")
-    out["matched_n"] = int(len(mm))
+    out["matched_N"] = int(len(mm))
     for phase in ("g1", "g2"):
         out[f"damping_{phase}"] = _damping(mm["avg_slope_log2"],
                                            mm[f"Slope_{phase}_avg"], err_mrna2,
@@ -183,7 +183,7 @@ def yeast_measured() -> dict:
 # ---------------------------------------------------------------------------
 
 
-def tpm_slopes(u1, u2, denom: float) -> np.ndarray:
+def tpm_slopes(m1, m2, denom: float) -> np.ndarray:
     """mRNA slopes in the convention the data use.
 
     The paper's mRNA slope is the slope of log2 TPM, and TPM is the transcript's
@@ -193,27 +193,27 @@ def tpm_slopes(u1, u2, denom: float) -> np.ndarray:
     between two conditions is divided out, which is why the measured mean slope
     cannot be read as an absolute concentration response.
     """
-    return ((np.log2(u2) - np.log2(u1)) / denom
-            - np.log2(np.nansum(u2) / np.nansum(u1)) / denom)
+    return ((np.log2(m2) - np.log2(m1)) / denom
+            - np.log2(np.nansum(m2) / np.nansum(m1)) / denom)
 
 
-def tmt_slopes(c1, c2, denom: float) -> np.ndarray:
+def tmt_slopes(p1, p2, denom: float) -> np.ndarray:
     """Protein slopes in the convention the data use.
 
     Each TMT channel is divided by the mean of its own peptide intensities, so
     the protein slope loses the slope of that mean in the same way the mRNA
     slope loses the total.
     """
-    return ((np.log2(c2) - np.log2(c1)) / denom
-            - np.log2(np.nanmean(c2) / np.nanmean(c1)) / denom)
+    return ((np.log2(p2) - np.log2(p1)) / denom
+            - np.log2(np.nanmean(p2) / np.nanmean(p1)) / denom)
 
 
 def predicted(par: Params, group: np.ndarray, ratio: float, n_rep: int = 12,
-              seed: int = 7, growth: float = 1.0, r_u=None, r_p=None) -> dict:
+              seed: int = 7, growth: float = 1.0, varrho_m=None, varrho_p=None) -> dict:
     """Model slopes over a volume range of `ratio`, diploid, no free parameter.
 
-    v runs from 1, the cell type's own smallest cell, to `ratio`.  growth is the
-    growth rate of the large condition relative to the small one and r_u, r_p the
+    v_tilde runs from 1, the cell type's own smallest cell, to `ratio`.  growth is the
+    growth rate of the large condition relative to the small one and varrho_m, varrho_p the
     dilution-to-degradation rate ratios of gdm.steady; all three default to the
     mu -> 0 limit every delivered prediction uses, and dilution.py supplies the
     measured RPE-1 values to say what that limit costs.
@@ -222,26 +222,26 @@ def predicted(par: Params, group: np.ndarray, ratio: float, n_rep: int = 12,
     the measured means are normalised and the absolute ones are not comparable
     to them.
     """
-    v1, v2 = 1.0, float(ratio)
-    denom = np.log2(v2 / v1)
+    v_tilde1, v_tilde2 = 1.0, float(ratio)
+    denom = np.log2(v_tilde2 / v_tilde1)
     acc = {"mrna": [], "prot": [], "tpm": [], "tmt": []}
     for r in range(n_rep):
         rng = np.random.default_rng(seed + r)
         g = gdm.draw_genes(par, group, rng)
         ref = gdm.reference_state(par, g)
-        if r_u is None:
-            s1 = gdm.steady(par, g, v1, 1.0, ref)
-            s2 = gdm.steady(par, g, v2, 1.0, ref, growth)
+        if varrho_m is None:
+            s1 = gdm.steady(par, g, v_tilde1, 1.0, ref)
+            s2 = gdm.steady(par, g, v_tilde2, 1.0, ref, growth)
         else:
-            i = rng.integers(0, len(r_u), g.n)
-            j = rng.integers(0, len(r_p), g.n)
-            s1 = gdm.steady(par, g, v1, 1.0, ref, 1.0, r_u[i], r_p[j])
-            s2 = gdm.steady(par, g, v2, 1.0, ref, growth, r_u[i], r_p[j])
-        u1, u2, c1, c2 = s1["u"], s2["u"], s1["c"], s2["c"]
-        acc["mrna"].append((np.log2(u2) - np.log2(u1)) / denom)
-        acc["prot"].append((np.log2(c2) - np.log2(c1)) / denom)
-        acc["tpm"].append(tpm_slopes(u1, u2, denom))
-        acc["tmt"].append(tmt_slopes(c1, c2, denom))
+            i = rng.integers(0, len(varrho_m), g.n)
+            j = rng.integers(0, len(varrho_p), g.n)
+            s1 = gdm.steady(par, g, v_tilde1, 1.0, ref, 1.0, varrho_m[i], varrho_p[j])
+            s2 = gdm.steady(par, g, v_tilde2, 1.0, ref, growth, varrho_m[i], varrho_p[j])
+        m1, m2, p1, p2 = s1["m_tilde"], s2["m_tilde"], s1["p_tilde"], s2["p_tilde"]
+        acc["mrna"].append((np.log2(m2) - np.log2(m1)) / denom)
+        acc["prot"].append((np.log2(p2) - np.log2(p1)) / denom)
+        acc["tpm"].append(tpm_slopes(m1, m2, denom))
+        acc["tmt"].append(tmt_slopes(p1, p2, denom))
     mr = np.concatenate(acc["mrna"])
     pr = np.concatenate(acc["prot"])
     out = {k: _stats(v) for k, v in (("mrna", mr), ("prot", pr),
@@ -266,9 +266,9 @@ def main(path: str = "fit_local.json"):
     with open("rpe1_test_%s.json" % stem, "w") as f:
         json.dump(rep, f, indent=1)
 
-    print("size slopes; v = 1 is each cell type's own smallest cell, diploid")
+    print("size slopes; v_tilde = 1 is each cell type's own smallest cell, diploid")
     print("%-10s %-8s %7s %8s %8s %8s %8s %8s"
-          % ("modality", "source", "n", "mean", "sd", "sd_true", "q25", "q75"))
+          % ("modality", "source", "N", "mean", "sd", "sd_true", "q25", "q75"))
     rows = [("RPE-1", "mrna", "data", meas["mrna"], meas.get("mrna_sd_true")),
             ("RPE-1", "mrna", "model", pred["mrna"], pred["mrna"]["sd"]),
             ("RPE-1", "prot", "data", meas["prot_g1"], meas["prot_g1"].get("sd_true")),
@@ -279,7 +279,7 @@ def main(path: str = "fit_local.json"):
             ("yeast", "prot", "model", ypred["prot"], ypred["prot"]["sd"])]
     for sysname, mod, src, d, sdt in rows:
         print("%-10s %-8s %7d %+8.3f %8.3f %8.3f %+8.3f %+8.3f"
-              % (sysname + " " + mod, src, d["n"], d["mean"], d["sd"],
+              % (sysname + " " + mod, src, d["N"], d["mean"], d["sd"],
                  sdt if sdt is not None else float("nan"), d["q25"], d["q75"]))
     print("  error of the published averages: RPE-1 mRNA %.3f, RPE-1 protein %.3f, "
           "yeast protein %.3f" % (meas["mrna_err"], meas["prot_g1"]["err"],
@@ -318,7 +318,7 @@ def main(path: str = "fit_local.json"):
     print()
     print("mRNA -> protein size-slope transfer (protein slope regressed on mRNA slope)")
     print("%-22s %7s %8s %8s %8s %8s %9s %10s"
-          % ("source", "n", "slope", "slope_c", "corr", "sd_ratio",
+          % ("source", "N", "slope", "slope_p", "corr", "sd_ratio",
              "corr_true", "ratio_true"))
     for name, d in (("RPE-1 G1 data", meas["damping_g1"]),
                     ("RPE-1 G2 data", meas["damping_g2"]),
@@ -326,9 +326,9 @@ def main(path: str = "fit_local.json"):
                     ("yeast data", ymeas["damping"]),
                     ("yeast model", ypred["damping"])):
         print("%-22s %7d %8.3f %8.3f %8.3f %8.3f %9.3f %10.3f"
-              % (name, d["n"], d["slope"], d["slope_corrected"], d["corr"],
+              % (name, d["N"], d["slope"], d["slope_corrected"], d["corr"],
                  d["sd_ratio"], d["corr_true"], d["sd_ratio_true"]))
-    print("  slope_c = corr_true * ratio_true on the matched gene set, with the")
+    print("  slope_p = corr_true * ratio_true on the matched gene set, with the")
     print("  measurement error removed from both variables; the model rows carry")
     print("  no error, so their two triples coincide")
 

@@ -42,7 +42,7 @@ burst_test.py               爆发动力学样本外检验
 rapamycin_test.py           雷帕霉素样本外检验
 ode_test.py                 ODE 数值积分检验
 turnover_prior.py           降解弹性先验，来自 RPE-1 半衰期
-dilution.py                 生长稀释通道，用实测 RPE-1 半衰期算 r_u 与 r_p
+dilution.py                 生长稀释通道，用实测 RPE-1 半衰期算 varrho_m 与 varrho_p
 step_contributions.py       把 P/V 指数拆成六个步骤的贡献，与方差分析对照
 mitorib_bound.py            线粒体核糖体类乘子下界的代价
 starved_branch.py           关掉两道护栏后从交付解与饿死点重新优化

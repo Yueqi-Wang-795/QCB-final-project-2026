@@ -17,8 +17,8 @@ TOTAL turnover, so the term is not optional:
     slope_i = ... - f_i kd_i - (1 - f_i) k_mu,   f_i = delta_i / (delta_i + mu)
 
 with f_i the degradation fraction, 0.72 for the median mRNA and below 0.5 for
-the median protein.  gdm.steady carries the term (r_u and r_p, both zero by
-default) and this script evaluates it with the measured half-lives.
+the median protein.  gdm.steady carries the term (varrho_m and varrho_p, both
+zero by default) and this script evaluates it with the measured half-lives.
 
 Three things are computed.
 
@@ -57,30 +57,30 @@ from turnover_prior import (DATA_DIR, LOG2_V, MU_L, MU_S, TD_LARGE, TD_SMALL,
 RPE1_RATIO = V_LARGE / V_SMALL
 GROWTH = MU_L / MU_S
 K_MU = float(np.log2(GROWTH) / LOG2_V)
-R_CAP = 1.0e9
+VARRHO_CAP = 1.0e9
 
 
 def halflife_ratios() -> dict:
     """Dilution-to-degradation rate ratios at the small-cell reference.
 
-    r = mu / (ln2/T50 - mu) for each measured transcript and protein.  A gene
+    varrho = mu / (ln2/T50 - mu) for each measured transcript and protein.  A gene
     whose half-life is the doubling time has no measurable degradation rate, so
-    r is capped at R_CAP, where the turnover factor is exactly the growth ratio.
+    varrho is capped at VARRHO_CAP, where the turnover factor is exactly the growth ratio.
     """
     m = pd.read_csv(os.path.join(DATA_DIR, "rpe1_mrna_halflife.csv"))
     p = pd.read_csv(os.path.join(DATA_DIR, "rpe1_prot_halflife.csv"))
     ts_m = m[["half_life_PTRE_CCND1_dox_rep1",
               "half_life_PTRE_CCND1_dox_rep2"]].to_numpy(float).mean(axis=1)
     ts_p = p[["T50_rep1_small", "T50_rep2_small"]].to_numpy(float).mean(axis=1)
-    out = {"n_mrna": int(len(m)), "n_prot": int(len(p))}
-    for key, ts, n in (("mrna", ts_m, out["n_mrna"]), ("prot", ts_p, out["n_prot"])):
+    out = {"N_mrna": int(len(m)), "N_prot": int(len(p))}
+    for key, ts, n in (("mrna", ts_m, out["N_mrna"]), ("prot", ts_p, out["N_prot"])):
         k = np.log(2.0) / ts - MU_S
         ok = np.isfinite(k) & (k > 0)
         out[key] = {
-            "n": n, "n_measurable": int(ok.sum()),
-            "r": np.minimum(np.where(ok, MU_S / np.maximum(k, 1e-12), np.inf),
-                            R_CAP),
-            "r_median_measurable": float(np.median((MU_S / k)[ok])),
+            "N": n, "N_measurable": int(ok.sum()),
+            "varrho": np.minimum(np.where(ok, MU_S / np.maximum(k, 1e-12), np.inf),
+                            VARRHO_CAP),
+            "varrho_median_measurable": float(np.median((MU_S / k)[ok])),
             "f_median": float(np.median(np.where(ok, k / (k + MU_S), 0.0))),
             "f_mean": float(np.mean(np.where(ok, k / (k + MU_S), 0.0))),
             "t50_median": float(np.nanmedian(ts)),
@@ -141,10 +141,10 @@ def main(path: str = "fit_joint.json"):
     meas = R.measured()
     off = R.predicted(par, group, RPE1_RATIO)
     on = R.predicted(par, group, RPE1_RATIO, growth=GROWTH,
-                     r_u=hl["mrna"]["r"], r_p=hl["prot"]["r"])
+                     varrho_m=hl["mrna"]["varrho"], varrho_p=hl["prot"]["varrho"])
     gc = growth_channel(par, group)
     rep = {"k_mu": K_MU, "growth_ratio": GROWTH, "halflife": {
-               k: {kk: vv for kk, vv in v.items() if kk != "r"}
+               k: {kk: vv for kk, vv in v.items() if kk != "varrho"}
                for k, v in hl.items() if isinstance(v, dict)},
            "off": off, "on": on, "measured": meas,
            "growth_channel": {k: v for k, v in gc.items() if k != "pred"}}
@@ -163,11 +163,11 @@ def main(path: str = "fit_joint.json"):
           % (K_MU, meas["mrna_sd_true"]))
     for key, label in (("mrna", "mRNA   "), ("prot", "protein")):
         h = hl[key]
-        print("   %s n %4d, measurable %4d, median T50 %.2f h, degradation fraction"
-              % (label, h["n"], h["n_measurable"], h["t50_median"]))
+        print("   %s N %4d, measurable %4d, median T50 %.2f h, degradation fraction"
+              % (label, h["N"], h["N_measurable"], h["t50_median"]))
         print("            median %.3f mean %.3f, unmeasurable counted as pure dilution;"
               % (h["f_median"], h["f_mean"]))
-        print("            median r among the measurable %.3f" % h["r_median_measurable"])
+        print("            median varrho among the measurable %.3f" % h["varrho_median_measurable"])
         print("            total-turnover elasticity %+.4f (sd %.4f), the model"
               % (h["total_elasticity_mean"], h["total_elasticity_sd"]))
         print("            carries the degradation elasticity instead")

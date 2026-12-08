@@ -31,8 +31,8 @@ Three published observations are checked here.
    is what the measured exponents (ON ~ V_n^0.56, OFF ~ V_n^-0.50) say.
 
 The integrator solves the fixed-volume problem: the amounts relax to production
-over degradation alone, so its fixed point is the r_u = r_p = 0 branch of
-gdm.steady and nothing else.  The r > 0 branch of gdm.steady is the steady
+over degradation alone, so its fixed point is the varrho_m = varrho_p = 0 branch of
+gdm.steady and nothing else.  The varrho > 0 branch of gdm.steady is the steady
 state of a cell that grows at rate mu, where the amount itself grows at mu and
 never reaches a fixed point of these equations; dilution.py evaluates that
 branch with the measured half-lives.
@@ -50,7 +50,7 @@ from gdm import Genes, Params
 T50_MRNA_H = 4.75
 T50_PROT_H = 21.3
 # Deconvolved log spread of the half-lives in the same experiment.  The raw log
-# spread is 0.475 (mRNA, n=2536) and 0.328 (protein, n=2018) with replicate
+# spread is 0.475 (mRNA, N=2536) and 0.328 (protein, N=2018) with replicate
 # reliabilities 0.732 and 0.838, so the true spreads are 0.406 and 0.300.  With
 # one half-life for every gene the lag of a volume ramp is identical for every
 # gene, which makes the delivered response a constant multiple of the steady
@@ -95,7 +95,7 @@ def build_rates(par: Params, g: Genes, m_ref: np.ndarray, p_ref: np.ndarray,
 
 
 def reference_rates(par: Params, g: Genes, t50_mrna=None, t50_prot=None) -> Rates:
-    """Rates that make the reference condition (v = s = growth = 1) a steady state.
+    """Rates that make the reference condition (v_tilde = s = growth = 1) a steady state.
 
     The ribosome demand of gene i in the reference steady state is psi*demand_i,
     so with m_ref = 1 the translation rate is lam_i = psi*demand_i and the
@@ -105,7 +105,7 @@ def reference_rates(par: Params, g: Genes, t50_mrna=None, t50_prot=None) -> Rate
     holds for any per-gene lambda_0 because p_ref carries the same factor.
 
     The two do not agree gene by gene in absolute terms, and cannot: gdm.steady
-    carries no per-gene production rate, so its c_i is relative to gene i's own
+    carries no per-gene production rate, so its p_tilde_i is relative to gene i's own
     reference, while the integrator carries molecules.  The constant between
     them is psi*demand_i/(lambda_0*theta0_i), and what ode_test checks is that
     it does not depend on the condition.
@@ -120,20 +120,20 @@ def reference_rates(par: Params, g: Genes, t50_mrna=None, t50_prot=None) -> Rate
     return build_rates(par, g, m_ref, p_ref, t50_mrna, t50_prot)
 
 
-def _pools(par: Params, g: Genes, v: float, s: float, m: np.ndarray, ref: dict,
+def _pools(par: Params, g: Genes, v_tilde: float, s: float, m: np.ndarray, ref: dict,
            rates: Rates, growth: float = 1.0):
     """Slaved pool state and the resulting production rates."""
-    rhs = v ** par.alpha_V * s ** par.alpha_P * growth ** par.alpha_g
+    rhs = v_tilde ** par.alpha_V * s ** par.alpha_P * growth ** par.alpha_g
     x = gdm._solve_machinery(par, g, rhs, s)
     theta = gdm._theta(x, g.lnw, par.n)
     init = (x / ref["x0"]) ** par.eta * growth ** g.xi
     # Ribosome demand in pool units.  With reference_rates, lam_i = psi*demand_i
-    # and m_i = s*theta_i*init_i/(theta0_i*v^kd_i), so lam_i*m_i is exactly the
+    # and m_i = s*theta_i*init_i/(theta0_i*v_tilde^kd_i), so lam_i*m_i is exactly the
     # demand gdm.steady uses - no renormalisation is needed or allowed, because
-    # the total demand has to be free to change with v if the ribosome pool is
+    # the total demand has to be free to change with v_tilde if the ribosome pool is
     # to be loaded at all.
     M = np.where(g.dna, 0.0, rates.lam * m)
-    rhs_r = v ** par.beta_V * s ** par.beta_P * growth ** par.beta_g
+    rhs_r = v_tilde ** par.beta_V * s ** par.beta_P * growth ** par.beta_g
     y = gdm._solve_ribosome(M, g.lnk, rhs_r, par.kappa)
     rho = gdm._rho(y, M, g.lnk, par.kappa)
     return theta, rho, x, y, init
@@ -163,8 +163,8 @@ def integrate(
     channel is the separate constant `growth`, which rescales the two pools.
 
     Chromatin proteins are not integrated: their concentration is an algebraic
-    function of the genome concentration, c_i = (s/v)^k_i (s v)^(-g), so
-    p_i(t) = s(t)^(k_i - g) v(t)^(1 - k_i - g) and c_i = p_i / V follows
+    function of the genome concentration, p_tilde_i = (s/v_tilde)^k_i (s v_tilde)^(-g), so
+    p_i(t) = s(t)^(k_i - g) v_tilde(t)^(1 - k_i - g) and p_tilde_i = p_i / V follows
     directly, with g the class's dilution along the joint volume x ploidy axis.
 
     Without m0/p0 the initial condition is the steady state at (v0, s0).
@@ -179,7 +179,7 @@ def integrate(
                delta0=rates.delta0[free], lambda0=rates.lambda0[free])
     ref = gdm.reference_state(par, gf)
     if m0 is None or p0 is None:
-        # m depends only on the machinery pool, which depends only on (v, s,
+        # m depends only on the machinery pool, which depends only on (v_tilde, s,
         # growth), so the first call already gives the exact steady-state m; rho
         # depends on the ribosome demand, which depends on m, so it needs a
         # second call with that m rather than with a placeholder.
@@ -192,11 +192,11 @@ def integrate(
     def rhs(t, y):
         m = y[:Nf]
         p = y[Nf:]
-        v = float(v_of_t(t))
+        v_tilde = float(v_of_t(t))
         s = float(s_of_t(t))
-        theta, rho, _, _, init = _pools(par, gf, v, s, m, ref, rf, growth)
-        delta = rf.delta0 * v ** gf.kd
-        lam = rf.lambda0 * v ** gf.kl
+        theta, rho, _, _, init = _pools(par, gf, v_tilde, s, m, ref, rf, growth)
+        delta = rf.delta0 * v_tilde ** gf.kd
+        lam = rf.lambda0 * v_tilde ** gf.kl
         dm = rf.k * s * theta * init - delta * m
         dp = rf.lam * m * rho - lam * p
         return np.concatenate([dm, dp])
@@ -213,16 +213,16 @@ def integrate(
     p = np.full((g.n, sol.t.size), np.nan)
     m[free] = sol.y[:Nf]
     p[free] = sol.y[Nf:]
-    # chromatin proteins: the concentration law c = (s/v)^k_i (s v)^(-g) is
-    # algebraic, so the amount is p = c * v = s^(k_i - g) v^(1 - k_i - g).  The
-    # v^(1 - k_i) factor is what makes the class's volume exponent -k_i rather
+    # chromatin proteins: the concentration law p_tilde = (s/v_tilde)^k_i (s v_tilde)^(-g) is
+    # algebraic, so the amount is p = p_tilde * v_tilde = s^(k_i - g) v_tilde^(1 - k_i - g).  The
+    # v_tilde^(1 - k_i) factor is what makes the class's volume exponent -k_i rather
     # than -1; without it the integrator disagrees with gdm.steady by
-    # (1 - k_i) log2 v for every gene away from pure titration.
+    # (1 - k_i) log2 v_tilde for every gene away from pure titration.
     kd = g.k[g.dna] - par.dil_c
     kv = 1.0 - g.k[g.dna] - par.dil_c
     p[g.dna] = S[None, :] ** kd[:, None] * V[None, :] ** kv[:, None]
     m[g.dna] = np.nan
-    return {"t": sol.t, "V": V, "S": S, "m": m, "p": p, "u": m / V, "c": p / V,
+    return {"t": sol.t, "V": V, "S": S, "m": m, "p": p, "m_tilde": m / V, "p_tilde": p / V,
             "free": free, "success": sol.success, "message": sol.message}
 
 
@@ -231,14 +231,14 @@ def integrate(
 # ---------------------------------------------------------------------------
 
 
-def volume_ramp(v_start: float, v_end: float, t_end: float, t_lag: float = 0.0):
-    """Smooth exponential approach of the volume from v_start to v_end."""
+def volume_ramp(v_tilde_start: float, v_tilde_end: float, t_end: float, t_lag: float = 0.0):
+    """Smooth exponential approach of the volume from v_tilde_start to v_tilde_end."""
     def f(t):
         if t <= t_lag:
-            return v_start
+            return v_tilde_start
         x = (t - t_lag) / max(t_end - t_lag, 1e-9)
         x = min(x, 1.0)
-        return v_start * (v_end / v_start) ** (x * x * (3 - 2 * x))
+        return v_tilde_start * (v_tilde_end / v_tilde_start) ** (x * x * (3 - 2 * x))
     return f
 
 
@@ -267,9 +267,9 @@ def burst_scaling(par: Params, g: Genes, v_grid: np.ndarray) -> dict:
     off_g = np.empty_like(on_g)
     amp_g = np.empty_like(on_g)
     theta_g = np.empty_like(on_g)
-    for j, v in enumerate(v_grid):
+    for j, v_tilde in enumerate(v_grid):
         ref = gdm.reference_state(par, g)
-        st = gdm.steady(par, g, float(v), 1.0, ref)
+        st = gdm.steady(par, g, float(v_tilde), 1.0, ref)
         x = st["x"]
         on_g[:, j] = x / np.sqrt(w2)          # proportional to E/q_i
         off_g[:, j] = np.sqrt(w2) / x         # proportional to 1/(a_i E)
@@ -277,7 +277,7 @@ def burst_scaling(par: Params, g: Genes, v_grid: np.ndarray) -> dict:
         theta_g[:, j] = st["theta"][free]
     burst_g = amp_g * on_g
     period_g = on_g + off_g
-    out = {"v": v_grid, "on_g": on_g, "off_g": off_g, "burst_g": burst_g,
+    out = {"v_tilde": v_grid, "on_g": on_g, "off_g": off_g, "burst_g": burst_g,
            "amp_g": amp_g, "period_g": period_g, "theta_g": theta_g}
     for k in ("on", "off", "burst", "amp", "period", "theta"):
         out[k] = np.median(out[k + "_g"], axis=0) if k != "theta" else out[k + "_g"].mean(axis=0)

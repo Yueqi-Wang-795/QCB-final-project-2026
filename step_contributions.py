@@ -2,14 +2,15 @@
 """Which step of gene expression carries the P/V response, and does the model's
 ordering of those steps agree with a variance analysis of the data.
 
-The steady state is a product of six factors, so log2 c is a sum of six pieces
+The steady state is a product of six factors, so log2 p_tilde is a sum of six
+pieces
 
-    log2 c = log2 s                        gene dosage, the P of P/V
-           + eta log2(x/x0) + log2 theta    transcription, machinery pool
-           + log2 rho                       translation, ribosome pool
-           - kd log2 v                      mRNA degradation
-           - kl log2 v                      protein degradation
-           - log2 v                         dilution
+    log2 p_tilde = log2 s                  gene dosage, the P of P/V
+                 + eta log2(x/x0) + log2 theta    transcription, machinery pool
+                 + log2 rho                       translation, ribosome pool
+                 - kd log2 v_tilde                mRNA degradation
+                 - kl log2 v_tilde                protein degradation
+                 - log2 v_tilde                   dilution
 
 The dilution in that list is the 1/V of the concentration, not the growth
 dilution of a dividing cell: the decomposition is taken in the mu -> 0
@@ -73,11 +74,12 @@ def pv_exponent(y: np.ndarray) -> np.ndarray:
     return (y @ x) / float(x @ x)
 
 
-def pieces(par: gdm.Params, g: gdm.Genes, v: float, s: float,
+def pieces(par: gdm.Params, g: gdm.Genes, v_tilde: float, s: float,
            ref: dict, base: dict) -> tuple[dict, dict]:
-    """The six pieces of log2(c/c_ref) and the four of log2(u/u_ref) at one condition."""
-    st = gdm.steady(par, g, v, s, ref)
-    lv, ls = np.log2(v), np.log2(s)
+    """The six pieces of log2(p_tilde/p_tilde_ref) and the four of
+    log2(m_tilde/m_tilde_ref) at one condition."""
+    st = gdm.steady(par, g, v_tilde, s, ref)
+    lv, ls = np.log2(v_tilde), np.log2(s)
     dna = g.dna
     out = {
         "dosage": np.where(dna, (g.k - par.dil_c) * ls, ls),
@@ -103,18 +105,19 @@ def pieces(par: gdm.Params, g: gdm.Genes, v: float, s: float,
 
 
 def check_decomposition(par: gdm.Params, g: gdm.Genes) -> None:
-    """The six pieces must add up to log2(c/c_ref) and the four to log2(u/u_ref)."""
+    """The six pieces must add up to log2(p_tilde/p_tilde_ref) and the four to
+    log2(m_tilde/m_tilde_ref)."""
     ref = gdm.reference_state(par, g)
     base = gdm.steady(par, g, 1.0, 1.0, ref)
-    for v, s in ((LIVER_V[1] / V0, LIVER_P[1] / P0), (LIVER_V[3] / V0, LIVER_P[3] / P0)):
-        st = gdm.steady(par, g, v, s, ref)
-        pc, pm = pieces(par, g, v, s, ref, base)
+    for v_tilde, s in ((LIVER_V[1] / V0, LIVER_P[1] / P0), (LIVER_V[3] / V0, LIVER_P[3] / P0)):
+        st = gdm.steady(par, g, v_tilde, s, ref)
+        pc, pm = pieces(par, g, v_tilde, s, ref, base)
         tot = sum(pc[k] for k in STEPS)
-        err = np.max(np.abs(tot - np.log2(st["c"] / base["c"])))
+        err = np.max(np.abs(tot - np.log2(st["p_tilde"] / base["p_tilde"])))
         assert err < 1e-10, err
         tot_u = sum(pm[k] for k in MRNA_STEPS)
         m = ~g.dna
-        err_u = np.max(np.abs(tot_u[m] - np.log2(st["u"][m] / base["u"][m])))
+        err_u = np.max(np.abs(tot_u[m] - np.log2(st["m_tilde"][m] / base["m_tilde"][m])))
         assert err_u < 1e-10, err_u
 
 
@@ -132,8 +135,8 @@ def model_liver(par: gdm.Params, group: np.ndarray, n_draw: int = N_DRAW,
         ref = gdm.reference_state(par, g)
         base = gdm.steady(par, g, 1.0, 1.0, ref)
         cols = {k: np.zeros((g.n, 4)) for k in STEPS}
-        for j, (v, s) in enumerate(zip(LIVER_V / V0, LIVER_P / P0)):
-            pc, _ = pieces(par, g, float(v), float(s), ref, base)
+        for j, (v_tilde, s) in enumerate(zip(LIVER_V / V0, LIVER_P / P0)):
+            pc, _ = pieces(par, g, float(v_tilde), float(s), ref, base)
             for k in STEPS:
                 cols[k][:, j] = pc[k]
         ks = {k: pv_exponent(cols[k]) for k in STEPS}
@@ -169,7 +172,7 @@ def model_liver(par: gdm.Params, group: np.ndarray, n_draw: int = N_DRAW,
     out = {}
     for c in CLASSES:
         tot = np.concatenate(acc_tot[c])
-        rec = {"n": int(tot.size), "mean": float(tot.mean()),
+        rec = {"N": int(tot.size), "mean": float(tot.mean()),
                "sd": float(tot.std(ddof=1)), "steps": {}}
         for k in STEPS:
             x = np.concatenate(acc[c][k])
@@ -188,7 +191,7 @@ def model_liver(par: gdm.Params, group: np.ndarray, n_draw: int = N_DRAW,
     grand = allk.mean()
     between = sum(int((allg == c).sum()) * (allk[allg == c].mean() - grand) ** 2
                   for c in CLASSES)
-    out["_eta2_class"] = float(between / ((allk - grand) ** 2).sum())
+    out["_vartheta2_class"] = float(between / ((allk - grand) ** 2).sum())
     rpe = {k: np.concatenate(v) for k, v in acc_rpe.items()
            if k not in ("m_steps", "a_steps")}
     for name, keys in (("m_steps", MRNA_STEPS), ("a_steps", STEPS)):
@@ -202,7 +205,7 @@ def model_observed(par: gdm.Params, group: np.ndarray, nm: dict,
 
     The published exponent carries the error of the four contrasts, which inflates
     the within-class spread and therefore deflates the between-class share, so the
-    noise-free eta2 is not comparable with the measured one.
+    noise-free vartheta2 is not comparable with the measured one.
     """
     acc = {c: [] for c in CLASSES}
     for r in range(n_draw):
@@ -222,12 +225,12 @@ def model_observed(par: gdm.Params, group: np.ndarray, nm: dict,
     grand = allk.mean()
     between = sum(int((allg == c).sum()) * (allk[allg == c].mean() - grand) ** 2
                   for c in CLASSES)
-    out["eta2_class"] = float(between / ((allk - grand) ** 2).sum())
+    out["vartheta2_class"] = float(between / ((allk - grand) ** 2).sum())
     out["grand_mean"] = float(grand)
     out["grand_sd"] = float(allk.std(ddof=1))
     for c in CLASSES:
         x = np.concatenate(acc[c])
-        out["classes"][c] = {"n": int(x.size), "mean": float(x.mean()),
+        out["classes"][c] = {"N": int(x.size), "mean": float(x.mean()),
                              "sd": float(x.std(ddof=1))}
     return out
 
@@ -239,7 +242,7 @@ def data_liver(df: pd.DataFrame) -> dict:
     out = {"classes": {}, "anova": {}}
     for c in CLASSES:
         m = (grp == c) & np.isfinite(k)
-        out["classes"][c] = {"n": int(m.sum()), "mean": float(k[m].mean()),
+        out["classes"][c] = {"N": int(m.sum()), "mean": float(k[m].mean()),
                              "sd": float(k[m].std(ddof=1))}
     ok = np.isfinite(k)
     groups = [k[(grp == c) & ok] for c in CLASSES]
@@ -247,9 +250,9 @@ def data_liver(df: pd.DataFrame) -> dict:
     grand = k[ok].mean()
     ss_between = sum(g.size * (g.mean() - grand) ** 2 for g in groups)
     ss_total = float(((k[ok] - grand) ** 2).sum())
-    out["anova"] = {"F": float(Fst), "p": float(pv),
-                    "eta2": float(ss_between / ss_total),
-                    "n": int(ok.sum()), "grand_mean": float(grand),
+    out["anova"] = {"F": float(Fst), "p_val": float(pv),
+                    "vartheta2": float(ss_between / ss_total),
+                    "N": int(ok.sum()), "grand_mean": float(grand),
                     "grand_sd": float(k[ok].std(ddof=1))}
     # the same analysis on the two additive exponents, for orientation
     for name, col in (("a_size", "a_size"), ("b_ploidy", "b_ploidy")):
@@ -259,8 +262,8 @@ def data_liver(df: pd.DataFrame) -> dict:
         f2, p2 = stats.f_oneway(*gs)
         gr = y[o].mean()
         out["anova"][name] = {
-            "F": float(f2), "p": float(p2),
-            "eta2": float(sum(g.size * (g.mean() - gr) ** 2 for g in gs)
+            "F": float(f2), "p_val": float(p2),
+            "vartheta2": float(sum(g.size * (g.mean() - gr) ** 2 for g in gs)
                           / ((y[o] - gr) ** 2).sum())}
     return out
 
@@ -314,13 +317,13 @@ def data_rpe1() -> dict:
     err_prot2 = float(np.nanmean((r1[:, 0] - r1[:, 1]) ** 2) / 2.0) / 2.0
 
     out = {
-        "mrna": {"n": int(len(mm)), "kd": mm["kd"].to_numpy(float),
+        "mrna": {"N": int(len(mm)), "kd": mm["kd"].to_numpy(float),
                  "m": mm["avg_slope_log2"].to_numpy(float),
                  "err2": err_mrna2},
-        "prot": {"n": int(len(pp)), "kl": pp["kl"].to_numpy(float),
+        "prot": {"N": int(len(pp)), "kl": pp["kl"].to_numpy(float),
                  "a": pp["Slope_g1_avg"].to_numpy(float),
                  "err2": err_prot2},
-        "matched": {"n": int(len(both)),
+        "matched": {"N": int(len(both)),
                     "m": both["avg_slope_log2"].to_numpy(float),
                     "a": both["Slope_g1_avg"].to_numpy(float)},
         "kd_reliability": TP.mrna_deconvolved(),
@@ -355,7 +358,7 @@ def partition(rpe: dict, data: dict) -> dict:
         "data_sd_m": float(m_d.std(ddof=1)),
         "data_sd_m_true": float(np.sqrt(max(0.0, m_d.var(ddof=1)
                                             - data["mrna"]["err2"]))),
-        "data_n": int(kd_d.size),
+        "data_N": int(kd_d.size),
         "data_slope_on_kd": slope_d,
         "data_reliability_of_kd": float(rel),
         # the model's prediction for the *measured* slope, which carries the
@@ -367,7 +370,7 @@ def partition(rpe: dict, data: dict) -> dict:
         "data_cov_se": float(np.sqrt(m_d.var(ddof=1) * kd_d.var(ddof=1)
                                      / kd_d.size)),
         "data_corr": float(np.corrcoef(kd_d, m_d)[0, 1]),
-        "data_p": float(stats.pearsonr(kd_d, m_d)[1]),
+        "data_p_val": float(stats.pearsonr(kd_d, m_d)[1]),
         # the degradation spread the data imply if the model's structure holds
         "implied_sd_kd": float(np.sqrt(max(0.0, -np.cov(kd_d, m_d)[0, 1]))),
     }
@@ -385,10 +388,10 @@ def partition(rpe: dict, data: dict) -> dict:
         "data_sd_a": float(a_d.std(ddof=1)),
         "data_sd_a_true": float(np.sqrt(max(0.0, a_d.var(ddof=1)
                                             - data["prot"]["err2"]))),
-        "data_n": int(kl_d.size),
+        "data_N": int(kl_d.size),
         "data_slope_on_kl": float(np.polyfit(kl_d, a_d, 1)[0]),
         "data_corr": float(np.corrcoef(kl_d, a_d)[0, 1]),
-        "data_p": float(stats.pearsonr(kl_d, a_d)[1]),
+        "data_p_val": float(stats.pearsonr(kl_d, a_d)[1]),
         "data_reliability_of_kl": float(data["kl_reliability"]["reliability_mean"]),
         "implied_sd_kl": float(np.sqrt(max(0.0, -np.cov(kl_d, a_d)[0, 1]))),
         "deconvolved_sd_kl": float(data["kl_reliability"]["sd_true_variance"]),
@@ -477,13 +480,13 @@ def main(path: str = "fit_joint.json") -> None:
     print()
     print("liver one-way variance analysis of k on the five classes")
     a = dl["anova"]
-    print("  data  F %.1f  p %.2e  eta2 %.4f  n %d  grand mean %+.3f  sd %.3f"
-          % (a["F"], a["p"], a["eta2"], a["n"], a["grand_mean"], a["grand_sd"]))
-    print("  model eta2 %.4f noise free, %.4f with the measurement noise,"
+    print("  data  F %.1f  p_val %.2e  vartheta2 %.4f  N %d  grand mean %+.3f  sd %.3f"
+          % (a["F"], a["p_val"], a["vartheta2"], a["N"], a["grand_mean"], a["grand_sd"]))
+    print("  model vartheta2 %.4f noise free, %.4f with the measurement noise,"
           " grand sd %.3f"
-          % (mod["classes"]["_eta2_class"], obs["eta2_class"], obs["grand_sd"]))
-    print("  eta2 of a_size %.3f, of b_ploidy %.3f"
-          % (a["a_size"]["eta2"], a["b_ploidy"]["eta2"]))
+          % (mod["classes"]["_vartheta2_class"], obs["vartheta2_class"], obs["grand_sd"]))
+    print("  vartheta2 of a_size %.3f, of b_ploidy %.3f"
+          % (a["a_size"]["vartheta2"], a["b_ploidy"]["vartheta2"]))
     print()
     print("RPE-1 step partition, model against data")
     md = part["mrna_deg"]
@@ -491,12 +494,12 @@ def main(path: str = "fit_joint.json") -> None:
     print("    model share %.3f  sd(kd) %.3f  sd(m) %.3f  slope of m on kd %.3f"
           % (md["model_share"], md["model_sd_kd"], md["model_sd_m"],
              md["model_slope_on_kd"]))
-    print("    data  share %.3f  deconvolved %.3f  n %d  sd(kd) %.3f  sd(m) %.3f"
+    print("    data  share %.3f  deconvolved %.3f  N %d  sd(kd) %.3f  sd(m) %.3f"
           "  sd(m) true %.3f"
-          % (md["data_share"], md["data_share_deconvolved"], md["data_n"],
+          % (md["data_share"], md["data_share_deconvolved"], md["data_N"],
              md["data_sd_kd"], md["data_sd_m"], md["data_sd_m_true"]))
-    print("    data slope of m on kd %+.3f  corr %+.3f  p %.2e  cov %+.4f +- %.4f"
-          % (md["data_slope_on_kd"], md["data_corr"], md["data_p"],
+    print("    data slope of m on kd %+.3f  corr %+.3f  p_val %.2e  cov %+.4f +- %.4f"
+          % (md["data_slope_on_kd"], md["data_corr"], md["data_p_val"],
              md["data_cov"], md["data_cov_se"]))
     print("    the model predicts cov %+.4f and, through the %.3f reliability of"
           % (md["predicted_measured_cov"], md["data_reliability_of_kd"]))
@@ -509,12 +512,12 @@ def main(path: str = "fit_joint.json") -> None:
     print("  protein degradation in the protein volume slope")
     print("    model share %.3f  sd(kl) %.3f"
           % (pd_["model_share"], pd_["model_sd_kl"]))
-    print("    data  share %.3f  deconvolved %.3f  n %d  sd(kl) %.3f  sd(a) %.3f"
+    print("    data  share %.3f  deconvolved %.3f  N %d  sd(kl) %.3f  sd(a) %.3f"
           "  sd(a) true %.3f"
-          % (pd_["data_share"], pd_["data_share_deconvolved"], pd_["data_n"],
+          % (pd_["data_share"], pd_["data_share_deconvolved"], pd_["data_N"],
              pd_["data_sd_kl"], pd_["data_sd_a"], pd_["data_sd_a_true"]))
-    print("    data slope of a on kl %+.3f  corr %+.3f  p %.3f  reliability %.3f"
-          % (pd_["data_slope_on_kl"], pd_["data_corr"], pd_["data_p"],
+    print("    data slope of a on kl %+.3f  corr %+.3f  p_val %.3f  reliability %.3f"
+          % (pd_["data_slope_on_kl"], pd_["data_corr"], pd_["data_p_val"],
              pd_["data_reliability_of_kl"]))
     print("    the data imply sd(kl) %.3f, the half-life deconvolution gives %.3f"
           % (pd_["implied_sd_kl"], pd_["deconvolved_sd_kl"]))

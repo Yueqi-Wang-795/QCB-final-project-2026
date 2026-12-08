@@ -4,7 +4,7 @@ Motivation
 ----------
 Lanz et al. 2024 describe a protein's concentration exponent with
 
-    log2 c = a*log2(V/V0) + b*log2(P/P0),
+    log2 p_tilde = a*log2(V/V0) + b*log2(P/P0),
 
 and the genome-dilution hypothesis predicts a = -b.  Real data have a != -b, so
 instead of fitting a and b per gene we ask which biophysical mechanism
@@ -39,7 +39,7 @@ generates them.  Two finite pools are shared by all genes.
    bind: nucleosome assembly fixes the amount of histone per genome, so their
    concentration follows the genome concentration directly,
 
-       c_i ~ (P/V)^k_i * (P*V)^(-g)   (no pool term, no turnover elasticity),
+       p_tilde_i ~ (P/V)^k_i * (P*V)^(-g)   (no pool term, no turnover elasticity),
 
    where k_i is one for the class on average - a nucleosome is one DNA turn per
    histone octamer - and carries the gene-to-gene spread of the titration, and g
@@ -58,16 +58,16 @@ with kd_i measured independently in human RPE-1 (Cell Reports 2026) and kl_i
 taken from the same experiment, where the degradation rate of the 131 proteins
 short-lived enough to resolve it is size-independent.
 
-Concentrations are per cell volume, c_i = p_i / V, so
+Concentrations are per cell volume, p_tilde_i = p_i / V, so
 
-    c_i  ~  (P/V) * E^eta * theta_i * rho_i / (delta_i * lambda_i)
-         =  s * (x/x0)^eta * theta_i * rho_i * v^(-1 - kd_i - kl_i).
+    p_tilde_i  ~  (P/V) * E^eta * theta_i * rho_i / (delta_i * lambda_i)
+         =  s * (x/x0)^eta * theta_i * rho_i * v_tilde^(-1 - kd_i - kl_i).
 
 That is the mu -> 0 mass balance, exact for the quiescent hepatocyte the model
 is calibrated on and the convention every delivered prediction uses.  A cell
 that grows at rate mu also dilutes, and the concentration steady state is then
 production over volume times TOTAL turnover; steady() carries that as two rate
-ratios r_u and r_p, both zero by default, and dilution.py evaluates the term
+ratios varrho_m and varrho_p, both zero by default, and dilution.py evaluates the term
 with the measured RPE-1 half-lives.
 
 Analytic limits (used as checks in test_limits.py)
@@ -136,23 +136,37 @@ R_SIZE_4N = float(np.log2(LIVER_V[3] / LIVER_V[2]) / np.log2(LIVER_V[1] / LIVER_
 # replicate reliability 0.298 (0.460 for the mean), so the deconvolved spread is
 # 0.349 by Spearman-Brown and 0.428 by variance subtraction, and the covariance
 # of the protein volume slope with the elasticity gives a third estimate of
-# 0.304.  It is nevertheless taken as zero here, because the liver leaves no
-# room for it.  kl enters the protein size slope additively, and the liver's own
+# 0.304.  kl enters the protein size slope additively, and the liver's own
 # deconvolved protein size-slope spread is 0.3043, a variance of 0.0926 that has
 # to hold the mRNA degradation spread, the protein degradation spread and the
-# machinery channel together.  Even the smallest of the three RPE-1 estimates has
-# variance 0.0924, the whole budget, before kd_sd takes any of it.  kl_sd is
-# therefore zero by the liver constraint, not by the measurement, and the two
-# datasets disagree here.  corr(kd, kl) cannot arbitrate: in the 72-protein
-# subset where both are measurable the mRNA elasticity's replicate reliability
-# is negative.
+# machinery channel together.  An independent kl spread of 0.304 has variance
+# 0.0924, the whole budget, so it cannot be added as an independent channel.
+# It is not independent.  Both turnover elasticities enter a and delta with the
+# same sign, and the liver's delta spread is 0.245, so the two channels have to
+# compensate: the variance of delta is
+#
+#     var(d) = var(M_d) + sd(kd)^2 + sd(kl)^2 + 2 cov(kd, kl)
+#              - 2 cov(M_d, kd) - 2 cov(M_d, kl),
+#
+# and a negative cov(kd, kl) is what pays for sd(kl)^2.  rho_kl_kd is that
+# correlation; kl is drawn around the same standard normal that generates kd.
+# The RPE-1 covariances ask for the same thing.  The protein volume slope
+# regressed on kl has a deconvolved slope of -0.162 / 0.460 = -0.352, so
+# cov(a, kl) = -0.0325 at sd(kl) = 0.304, and
+#
+#     cov(a, kl) = cov(M, kl) - cov(kd, kl) - sd(kl)^2
+#
+# is reproduced by cov(M, kl) = 0 and corr(kd, kl) = -0.93.  The mRNA side is
+# reproduced independently: cov(mslope, kd) = -0.0444 +- 0.0043 is exactly
+# -sd(kd)^2 at sd(kd) = 0.211.  So the two RPE-1 covariances pin sd(kd), sd(kl)
+# and rho_kl_kd together and leave no room for a machinery correlation.
 KD_MEAN = -0.119
 KD_SD = 0.111
 KL_MEAN = 0.030
 KL_SD = 0.0
 
 # Spread of log expression across genes, measured in the yeast dataset of the
-# 2024 paper (data/l24_yeast_protein_vs_mrna.csv, Average_TPM_value, n = 3483):
+# 2024 paper (data/l24_yeast_protein_vs_mrna.csv, Average_TPM_value, N = 3483):
 # sd(ln TPM) = 1.194.  The translational demand weights are drawn with this
 # spread; the value is measured, not fitted.
 SD_LN_TPM = 1.194
@@ -184,6 +198,7 @@ class Params:
     kd_sd: float = KD_SD
     kl_mean: float = KL_MEAN   # protein, fixed from Cell Reports 2026
     kl_sd: float = KL_SD
+    rho_kl_kd: float = 0.0     # correlation of kl with kd, the two turnover channels
     # --- expression spread -----------------------------------------
     sd_lndemand: float = SD_LN_TPM
     sd_k: float = 0.0         # spread of the genome-titration exponent
@@ -229,8 +244,11 @@ def draw_genes(par: Params, group: np.ndarray, rng: np.random.Generator) -> Gene
     lnk = par.sd_lnk * (par.rho_wk * z0 + np.sqrt(1.0 - par.rho_wk**2) * z1)
     d = np.exp(rng.normal(0.0, par.sd_lndemand, g.size))
     demand = d / d.sum()
-    kd = rng.normal(par.kd_mean, par.kd_sd, g.size)
-    kl = rng.normal(par.kl_mean, par.kl_sd, g.size)
+    z3 = rng.normal(0.0, 1.0, g.size)
+    kd = par.kd_mean + par.kd_sd * z3
+    z4 = rng.normal(0.0, 1.0, g.size)
+    kl = par.kl_mean + par.kl_sd * (par.rho_kl_kd * z3
+                                    + np.sqrt(1.0 - par.rho_kl_kd**2) * z4)
     xi = rng.normal(0.0, 1.0, g.size) * par.sd_xi
     k = 1.0 + par.sd_k * rng.normal(0.0, 1.0, g.size)
     return Genes(group=g, lnw=lnw, lnk=lnk, demand=demand, kd=kd, kl=kl,
@@ -300,15 +318,16 @@ def _rho(y: float, demand: np.ndarray, lnk: np.ndarray, kappa: float = 0.0) -> n
 
 
 def reference_state(par: Params, g: Genes) -> dict:
-    """Steady state at the reference condition v = 1, s = 1."""
+    """Steady state at the reference condition v_tilde = 1, s = 1."""
     x = _solve_machinery(par, g, 1.0, 1.0)
     th0 = _theta(x, g.lnw, par.n)
     return {"x0": x, "theta0": th0}
 
 
-def steady(par: Params, g: Genes, v: float, s: float, ref: dict,
-           growth: float = 1.0, r_u: float = 0.0, r_p: float = 0.0) -> dict:
-    """Steady state at relative size v, relative ploidy s and growth rate `growth`.
+def steady(par: Params, g: Genes, v_tilde: float, s: float, ref: dict,
+           growth: float = 1.0, varrho_m: float = 0.0,
+           varrho_p: float = 0.0) -> dict:
+    """Steady state at relative size v_tilde, relative ploidy s and growth rate `growth`.
 
     growth is the mTORC1-dependent growth rate (protein synthesis per unit
     volume), held at 1 in every experiment where it is not manipulated.  It
@@ -324,56 +343,56 @@ def steady(par: Params, g: Genes, v: float, s: float, ref: dict,
     at growth = 1, so it cannot touch any experiment where growth is not
     manipulated.
 
-    r_u and r_p are the dilution-to-degradation rate ratios at the reference
+    varrho_m and varrho_p are the dilution-to-degradation rate ratios at the reference
     condition, for mRNA and protein.  The concentration steady state of a
     growing cell is production over volume times *total* turnover, so
 
-        u_i = init s theta_i / (v (delta0_i v^kd_i + mu))
-        c_i = init s theta_i rho_i / (v (delta0_i v^kd_i + mu)
-                                      (Lambda0_i v^kl_i + mu) / Lambda0_i)
+        m_tilde_i = init s theta_i / (v_tilde (delta0_i v_tilde^kd_i + mu))
+        p_tilde_i = init s theta_i rho_i / (v_tilde (delta0_i v_tilde^kd_i + mu)
+                                      (Lambda0_i v_tilde^kl_i + mu) / Lambda0_i)
 
-    and turn = (v^k + growth r)/(1 + r) puts that in the model's units, where
+    and turn = (v_tilde^k + growth varrho)/(1 + varrho) puts that in the model's units, where
     turn = 1 at the reference condition.  Both default to zero, which is the
     mu -> 0 limit: exact for the quiescent hepatocyte the model is calibrated
     on, and the convention every delivered prediction uses.  dilution.py
     evaluates the term with the measured RPE-1 half-lives.
 
-    The r > 0 branch is the steady state of a cell that grows at rate mu, where
+    The varrho > 0 branch is the steady state of a cell that grows at rate mu, where
     the amount itself grows at mu and the concentration is production over
     volume times total turnover.  The integrator in dynamics.py solves the
     fixed-volume problem, where the amounts relax to production over
-    degradation alone, so it reproduces the r = 0 branch and only that one.
+    degradation alone, so it reproduces the varrho = 0 branch and only that one.
     """
-    rhs = v ** par.alpha_V * s ** par.alpha_P * growth ** par.alpha_g
+    rhs = v_tilde ** par.alpha_V * s ** par.alpha_P * growth ** par.alpha_g
     x = _solve_machinery(par, g, rhs, s)
     theta = _theta(x, g.lnw, par.n)
     # initiation rate of an ON promoter scales with the free machinery, and with
     # the growth rate through the gene's own mTORC1 elasticity xi_i
     init = (x / ref["x0"]) ** par.eta * growth ** g.xi
 
-    turn_u = (v ** g.kd + growth * r_u) / (1.0 + r_u)
-    turn_c = (v ** g.kl + growth * r_p) / (1.0 + r_p)
-    M = par.psi * g.demand * init * (s * theta) / (ref["theta0"] * turn_u)
+    turn_m = (v_tilde ** g.kd + growth * varrho_m) / (1.0 + varrho_m)
+    turn_p = (v_tilde ** g.kl + growth * varrho_p) / (1.0 + varrho_p)
+    M = par.psi * g.demand * init * (s * theta) / (ref["theta0"] * turn_m)
     M = np.where(g.dna, 0.0, M)
-    rhs_r = v ** par.beta_V * s ** par.beta_P * growth ** par.beta_g
+    rhs_r = v_tilde ** par.beta_V * s ** par.beta_P * growth ** par.beta_g
     y = _solve_ribosome(M, g.lnk, rhs_r, par.kappa)
     rho = _rho(y, M, g.lnk, par.kappa)
 
-    c = init * s * theta * rho / (v * turn_u * turn_c)
-    c = np.where(g.dna, (s / v) ** g.k * (s * v) ** (-par.dil_c), c)
+    p_tilde = init * s * theta * rho / (v_tilde * turn_m * turn_p)
+    p_tilde = np.where(g.dna, (s / v_tilde) ** g.k * (s * v_tilde) ** (-par.dil_c), p_tilde)
     # mRNA concentration, the quantity the RPE-1 mRNA size slope measures
-    u_conc = init * s * theta / (v * turn_u)
-    u_conc = np.where(g.dna, np.nan, u_conc)
-    return {"x": x, "theta": theta, "y": y, "rho": rho, "M": M, "c": c,
-            "u": u_conc, "init": init, "turn_u": turn_u, "turn_c": turn_c}
+    m_tilde = init * s * theta / (v_tilde * turn_m)
+    m_tilde = np.where(g.dna, np.nan, m_tilde)
+    return {"x": x, "theta": theta, "y": y, "rho": rho, "M": M, "p_tilde": p_tilde,
+            "m_tilde": m_tilde, "init": init, "turn_m": turn_m, "turn_p": turn_p}
 
 
 def log2c_matrix(par: Params, g: Genes) -> np.ndarray:
     """Noise-free log2 relative concentration in the four liver conditions."""
     ref = reference_state(par, g)
     out = np.empty((g.n, 4))
-    for j, (v, s) in enumerate(zip(LIVER_V / V0, LIVER_P / P0)):
-        out[:, j] = np.log2(steady(par, g, v, s, ref)["c"])
+    for j, (v_tilde, s) in enumerate(zip(LIVER_V / V0, LIVER_P / P0)):
+        out[:, j] = np.log2(steady(par, g, v_tilde, s, ref)["p_tilde"])
     out -= out[:, :1]
     return out
 
@@ -490,28 +509,28 @@ def copy_params(par: Params, **kw) -> Params:
 # ---------------------------------------------------------------------------
 
 
-def analytic_exponents(par: Params, g: Genes, v: float = 1.0, s: float = 1.0,
+def analytic_exponents(par: Params, g: Genes, v_tilde: float = 1.0, s: float = 1.0,
                        growth: float = 1.0) -> dict:
-    """Local partial derivatives of log c_i at (v, s, growth), and the pool responses.
+    """Local partial derivatives of log p_tilde_i at (v_tilde, s, growth), and the pool responses.
 
     With kappa = 0 the two pool constraints differentiate in closed form, with
     Phi the bound-to-free machinery ratio,
 
         dln x/dln s|_v = [alpha_P + (alpha_P-1)*Phi] / (1 + chi*s*<theta>_x)
-        dln x/dln v|_s = alpha_V*(1 + Phi)              / (1 + chi*s*<theta>_x)
+        dln x/dln v_tilde|_s = alpha_V*(1 + Phi)              / (1 + chi*s*<theta>_x)
         dln x/dln g    = alpha_g*(1 + Phi)              / (1 + chi*s*<theta>_x)
 
         dln y/dln s|_v = [beta_P*rhs_r - sum M_j rho_j (1 + (eta+n u_j) X_s)] / D
-        dln y/dln v|_s = [beta_V*rhs_r - sum M_j rho_j ((eta+n u_j) X_v - kd_j)] / D
+        dln y/dln v_tilde|_s = [beta_V*rhs_r - sum M_j rho_j ((eta+n u_j) X_v - kd_j)] / D
         dln y/dln g    = [beta_g*rhs_r - sum M_j rho_j (eta+n u_j) X_g] / D
         D = y + sum M_j rho_j v_j
 
     and therefore
 
-        gamma_i = dln c_i/dln s|_v = 1 + (eta + n u_i) X_s + v_i Y_s
-        delta_i = dln c_i/dln v|_G = (eta + n u_i)(X_s + X_v) + v_i (Y_s + Y_v)
+        gamma_i = dln p_tilde_i/dln s|_v = 1 + (eta + n u_i) X_s + v_i Y_s
+        delta_i = dln p_tilde_i/dln v_tilde|_G = (eta + n u_i)(X_s + X_v) + v_i (Y_s + Y_v)
                                      - kd_i - kl_i
-        gexp_i  = dln c_i/dln g    = (eta + n u_i) X_g + v_i Y_g + xi_i
+        gexp_i  = dln p_tilde_i/dln g    = (eta + n u_i) X_g + v_i Y_g + xi_i
 
     The eta term is the initiation rate of an ON promoter, which scales with the
     free machinery; eta = 0 recovers the model in which only the duty cycle
@@ -533,7 +552,7 @@ def analytic_exponents(par: Params, g: Genes, v: float = 1.0, s: float = 1.0,
     are obtained by central differences of the steady state instead.
     """
     ref = reference_state(par, g)
-    st = steady(par, g, v, s, ref, growth)
+    st = steady(par, g, v_tilde, s, ref, growth)
     x, theta, y, rho, M = st["x"], st["theta"], st["y"], st["rho"], st["M"]
     free = ~g.dna
     u = 1.0 - theta
@@ -542,19 +561,28 @@ def analytic_exponents(par: Params, g: Genes, v: float = 1.0, s: float = 1.0,
     if par.kappa > 0.0:
         h = 1e-5
         def _logc(vv, ss, gg):
-            return np.log(steady(par, g, vv, ss, ref, gg)["c"])
+            return np.log(steady(par, g, vv, ss, ref, gg)["p_tilde"])
         def _logxy(vv, ss, gg):
             q = steady(par, g, vv, ss, ref, gg)
             return np.log(q["x"]), np.log(q["y"])
-        lc_v = (_logc(v * np.exp(h), s, growth) - _logc(v * np.exp(-h), s, growth)) / (2.0 * h)
-        lc_s = (_logc(v, s * np.exp(h), growth) - _logc(v, s * np.exp(-h), growth)) / (2.0 * h)
-        lc_g = (_logc(v, s, growth * np.exp(h)) - _logc(v, s, growth * np.exp(-h))) / (2.0 * h)
-        lx_v = (_logxy(v * np.exp(h), s, growth)[0] - _logxy(v * np.exp(-h), s, growth)[0]) / (2.0 * h)
-        lx_s = (_logxy(v, s * np.exp(h), growth)[0] - _logxy(v, s * np.exp(-h), growth)[0]) / (2.0 * h)
-        lx_g = (_logxy(v, s, growth * np.exp(h))[0] - _logxy(v, s, growth * np.exp(-h))[0]) / (2.0 * h)
-        ly_v = (_logxy(v * np.exp(h), s, growth)[1] - _logxy(v * np.exp(-h), s, growth)[1]) / (2.0 * h)
-        ly_s = (_logxy(v, s * np.exp(h), growth)[1] - _logxy(v, s * np.exp(-h), growth)[1]) / (2.0 * h)
-        ly_g = (_logxy(v, s, growth * np.exp(h))[1] - _logxy(v, s, growth * np.exp(-h))[1]) / (2.0 * h)
+        lc_v = (_logc(v_tilde * np.exp(h), s, growth)
+                - _logc(v_tilde * np.exp(-h), s, growth)) / (2.0 * h)
+        lc_s = (_logc(v_tilde, s * np.exp(h), growth)
+                - _logc(v_tilde, s * np.exp(-h), growth)) / (2.0 * h)
+        lc_g = (_logc(v_tilde, s, growth * np.exp(h))
+                - _logc(v_tilde, s, growth * np.exp(-h))) / (2.0 * h)
+        lx_v = (_logxy(v_tilde * np.exp(h), s, growth)[0]
+                - _logxy(v_tilde * np.exp(-h), s, growth)[0]) / (2.0 * h)
+        lx_s = (_logxy(v_tilde, s * np.exp(h), growth)[0]
+                - _logxy(v_tilde, s * np.exp(-h), growth)[0]) / (2.0 * h)
+        lx_g = (_logxy(v_tilde, s, growth * np.exp(h))[0]
+                - _logxy(v_tilde, s, growth * np.exp(-h))[0]) / (2.0 * h)
+        ly_v = (_logxy(v_tilde * np.exp(h), s, growth)[1]
+                - _logxy(v_tilde * np.exp(-h), s, growth)[1]) / (2.0 * h)
+        ly_s = (_logxy(v_tilde, s * np.exp(h), growth)[1]
+                - _logxy(v_tilde, s * np.exp(-h), growth)[1]) / (2.0 * h)
+        ly_g = (_logxy(v_tilde, s, growth * np.exp(h))[1]
+                - _logxy(v_tilde, s, growth * np.exp(-h))[1]) / (2.0 * h)
         delta = np.where(g.dna, -2.0 * par.dil_c, lc_v + lc_s)
         gamma = np.where(g.dna, g.k - par.dil_c, lc_s)
         return {"gamma": gamma, "delta": delta, "a": delta - gamma,
@@ -573,7 +601,7 @@ def analytic_exponents(par: Params, g: Genes, v: float = 1.0, s: float = 1.0,
     X_v = par.alpha_V * (1.0 + Phi) / denom
     X_g = par.alpha_g * (1.0 + Phi) / denom
 
-    rhs_r = v ** par.beta_V * s ** par.beta_P * growth ** par.beta_g
+    rhs_r = v_tilde ** par.beta_V * s ** par.beta_P * growth ** par.beta_g
     D = y + float(np.sum(M * rho * vr))
     load_s = float(np.sum(M * rho * (1.0 + (par.eta + par.n * u) * X_s)))
     load_v = float(np.sum(M * rho * ((par.eta + par.n * u) * X_v - g.kd)))

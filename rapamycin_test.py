@@ -81,8 +81,8 @@ def measured() -> dict:
     first = d["gene"].fillna("").astype(str).str.split().str[0].fillna("")
     d["chromatin"] = first.str.contains(CHROMATIN, na=False).to_numpy(bool)
     d["core"] = first.str.contains(CORE_HISTONE, na=False).to_numpy(bool)
-    out = {"n": int(len(d)), "n_chromatin": int(d.chromatin.sum()),
-           "n_core": int(d.core.sum())}
+    out = {"N": int(len(d)), "N_chromatin": int(d.chromatin.sum()),
+           "N_core": int(d.core.sum())}
     for key, col in (("rapa48", "rapa48"), ("rapa24", "rapa24")):
         x = d[col].to_numpy(float)
         a = d["size_slope"].to_numpy(float)
@@ -90,7 +90,7 @@ def measured() -> dict:
         b = np.polyfit(a[ok], x[ok], 1)
         rec = {"mean": float(x[ok].mean()), "sd": float(x[ok].std(ddof=1)),
                "corr": float(np.corrcoef(a[ok], x[ok])[0, 1]),
-               "slope": float(b[0]), "intercept": float(b[1]), "n": int(ok.sum())}
+               "slope": float(b[0]), "intercept": float(b[1]), "N": int(ok.sum())}
         for flag in ("chromatin", "core"):
             ch = d[flag].to_numpy(bool) & ok
             rec[flag + "_mean"] = float(x[ch].mean())
@@ -124,8 +124,9 @@ def simulate(par: gdm.Params, genes: list, dose_log2: float,
              ratio: float = V_RATIO) -> dict:
     """Model size slope and rapamycin response for a synthetic proteome.
 
-    rapa_i = log2 c(v = 1, growth = 2^dose) - log2 c(v = 1, growth = 1), and the
-    size slope is the log2 concentration ratio across the RPE-1 volume range at
+    rapa_i = log2 p_tilde(v_tilde = 1, growth = 2^dose)
+             - log2 p_tilde(v_tilde = 1, growth = 1), and the size slope is
+    the log2 concentration ratio across the RPE-1 volume range at
     growth = 1.  Both are evaluated on the same genes, so their joint
     distribution is the prediction.  dose_log2 is negative: rapamycin lowers the
     growth rate.
@@ -135,9 +136,9 @@ def simulate(par: gdm.Params, genes: list, dose_log2: float,
     for g0 in genes:
         g = replace(g0, xi=g0.xi * par.sd_xi)
         ref = gdm.reference_state(par, g)
-        c1 = gdm.steady(par, g, 1.0, 1.0, ref, 1.0)["c"]
-        c2 = gdm.steady(par, g, ratio, 1.0, ref, 1.0)["c"]
-        cg = gdm.steady(par, g, 1.0, 1.0, ref, gr)["c"]
+        c1 = gdm.steady(par, g, 1.0, 1.0, ref, 1.0)["p_tilde"]
+        c2 = gdm.steady(par, g, ratio, 1.0, ref, 1.0)["p_tilde"]
+        cg = gdm.steady(par, g, 1.0, 1.0, ref, gr)["p_tilde"]
         A.append((np.log2(c2) - np.log2(c1)) / np.log2(ratio))
         Rr.append(np.log2(cg) - np.log2(c1))
         D.append(g.dna)
@@ -248,7 +249,7 @@ def main(path: str = "fit_local.json", n_rep: int = 4):
     sim, m48 = res["sim"], meas["rapa48"]
     ea = size_slope_error()
 
-    print("rapamycin 48 h, RPE-1, %d proteins (Zatulovskiy et al. 2022 Table 1)" % meas["n"])
+    print("rapamycin 48 h, RPE-1, %d proteins (Zatulovskiy et al. 2022 Table 1)" % meas["N"])
     lg = res["dose_log2"]
     print("calibration: alpha_g, beta_g, sd_xi and the dose, but the model sees")
     print("  only the three products, so the split between an elasticity and the")
@@ -278,10 +279,10 @@ def main(path: str = "fit_local.json", n_rep: int = 4):
           % (corrected_corr(meas["a"], meas["x48"], ea, meas["h48_err"]), sim["corr"]))
     print()
     print("chromatin, no free parameter: the genome-titrated class has gexp = 0")
-    print("  %-16s n=%2d  rapamycin %+.4f (sd %.4f)   size slope %+.4f"
-          % ("core histones", meas["n_core"], m48["core_mean"], m48["core_sd"], m48["core_a"]))
-    print("  %-16s n=%2d  rapamycin %+.4f (sd %.4f)   size slope %+.4f"
-          % ("+HP1/CENPB/HMGN", meas["n_chromatin"], m48["chromatin_mean"],
+    print("  %-16s N=%2d  rapamycin %+.4f (sd %.4f)   size slope %+.4f"
+          % ("core histones", meas["N_core"], m48["core_mean"], m48["core_sd"], m48["core_a"]))
+    print("  %-16s N=%2d  rapamycin %+.4f (sd %.4f)   size slope %+.4f"
+          % ("+HP1/CENPB/HMGN", meas["N_chromatin"], m48["chromatin_mean"],
              m48["chromatin_sd"], m48["chromatin_a"]))
     print("  %-16s       rapamycin %+.4f               size slope %+.4f"
           % ("model", sim["chromatin_mean"], sim["chromatin_a"]))

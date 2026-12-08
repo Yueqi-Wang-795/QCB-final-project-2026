@@ -82,8 +82,8 @@ def main(path: str = "fit_joint.json", weight: float = 4.0,
     print("end:   mean penalties %.4f" % sum(
         ((ms[k] - tgt[k]) / F.TOL[k]) ** 2 for k in F.MEAN_KEYS))
     d = J.damping(par, group)
-    print("end:   damping slope %.4f corr %.4f sd_u %.4f sd_c %.4f"
-          % (d["slope"], d["corr"], d["sd_u"], d["sd_c"]))
+    print("end:   damping slope %.4f corr %.4f sd_m %.4f sd_p %.4f"
+          % (d["slope"], d["corr"], d["sd_m"], d["sd_p"]))
     with open(OUT, "w") as f:
         json.dump({"theta": [float(x) for x in th], "layout": F.LAYOUT,
                    "weight": weight, "eta_fixed": eta, "total": float(r.fun),

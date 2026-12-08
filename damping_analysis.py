@@ -22,10 +22,10 @@ Four things are computed.
 
 4. The channel decomposition of the model's protein size slope,
 
-       slope_u = X_v (eta + n u_i) - kd_i
-       slope_c = X_v (eta + n u_i) + Y_v v_i - kd_i - kl_i
+       slope_m = X_v (eta + n u_i) - kd_i
+       slope_p = X_v (eta + n u_i) + Y_v v_i - kd_i - kl_i
 
-   so the damping slope is 1 + Y_v cov(u, v) / var(slope_u).  The damping is
+   so the damping slope is 1 + Y_v cov(u, v) / var(slope_m).  The damping is
    therefore set by the ratio of the ribosome channel to the machinery channel,
    and the script reports that ratio against the value the data require.
 
@@ -69,7 +69,7 @@ def liver_spreads(df: pd.DataFrame, ex: pd.DataFrame, nm: dict) -> dict:
         cov = M @ Sy @ M.T
         va, vb = float(cov[0, 0]), float(cov[1, 1])
         vd = va + 2.0 * float(cov[0, 1]) + vb
-        rec = {"n": int(m.sum()),
+        rec = {"N": int(m.sum()),
                "tau": float(nm["tiers"][name]["tau"]) if name in nm["tiers"] else None,
                "noise_sd_a": float(np.sqrt(va)), "noise_sd_b": float(np.sqrt(vb)),
                "noise_sd_delta": float(np.sqrt(vd))}
@@ -118,7 +118,7 @@ def rpe1_measured() -> dict:
         slope = float(np.polyfit(mu, pc, 1)[0])
         att2 = max(1e-12, mu.var(ddof=1) - err_u2) / mu.var(ddof=1)
         out[f"damping_{phase}"] = {
-            "n": int(mu.size), "slope": slope, "slope_corrected": slope / att2,
+            "N": int(mu.size), "slope": slope, "slope_corrected": slope / att2,
             "corr": float(np.corrcoef(mu, pc)[0, 1]),
             "sd_ratio": float(pc.std(ddof=1) / mu.std(ddof=1)),
         }
@@ -159,7 +159,7 @@ def turnover() -> dict:
          .merge(gm[["Protein", "Gene"]], on="Protein")
          .merge(m.assign(kd=0.5 * (k1 + k2))[["Gene", "kd"]], on="Gene"))
     s = j[np.isfinite(j["kl"]) & np.isfinite(j["kd"]) & (j["average_small_t50"] < 12.0)]
-    out["matched_n"] = int(len(s))
+    out["matched_N"] = int(len(s))
     out["corr_kd_kl_raw"] = float(np.corrcoef(s["kd"], s["kl"])[0, 1])
     k1m = elasticity(m["half_life_PTRE_CCND1_dox_rep1"], m["half_life_PTRE_shCCND1_dox_rep1"])
     k2m = elasticity(m["half_life_PTRE_CCND1_dox_rep2"], m["half_life_PTRE_shCCND1_dox_rep2"])
@@ -172,8 +172,8 @@ def turnover() -> dict:
 def channels(par: gdm.Params, group: np.ndarray, seed: int = 7) -> dict:
     """Split the model's protein size slope into its machinery and ribosome parts.
 
-    slope_u = A_i - kd_i with A_i the machinery contribution, and
-    slope_c = slope_u + D_i with D_i = B_i - kl_i the ribosome contribution.
+    slope_m = A_i - kd_i with A_i the machinery contribution, and
+    slope_p = slope_m + D_i with D_i = B_i - kl_i the ribosome contribution.
     Both are read off the model directly rather than from the local exponents,
     because the RPE-1 comparison spans a volume range and the pool exponents
     move across it.
@@ -184,33 +184,34 @@ def channels(par: gdm.Params, group: np.ndarray, seed: int = 7) -> dict:
     s1 = gdm.steady(par, g, 1.0, 1.0, ref)
     s2 = gdm.steady(par, g, RPE1_RATIO, 1.0, ref)
     d = damping(par, group, seed=seed)
-    u = (np.log2(s2["u"]) - np.log2(s1["u"])) / LV
-    c = (np.log2(s2["c"]) - np.log2(s1["c"])) / LV
-    # the chromatin class is excluded: its protein is (s/v)^k (s v)^(-g) with no
-    # promoter or ribosome term, so it would contaminate the decomposition.
+    u = (np.log2(s2["m_tilde"]) - np.log2(s1["m_tilde"])) / LV
+    c = (np.log2(s2["p_tilde"]) - np.log2(s1["p_tilde"])) / LV
+    # the chromatin class is excluded: its protein is (s/v_tilde)^k
+    # (s v_tilde)^(-g) with no promoter or ribosome term, so it would
+    # contaminate the decomposition.
     ok = np.isfinite(u) & np.isfinite(c) & ~g.dna
     A = u[ok] + g.kd[ok]
     D = c[ok] - u[ok]
     s1_ = float(np.std(A, ddof=1))
     s2_ = float(np.std(D, ddof=1))
     return {"sigma_1": s1_, "sigma_2": s2_, "ratio": s2_ / s1_,
-            "corr_u_v": float(np.corrcoef(A, D)[0, 1]),
+            "rho_AD": float(np.corrcoef(A, D)[0, 1]),
             "sd_kd": float(np.std(g.kd[ok], ddof=1)),
             "sd_kl": float(np.std(g.kl[ok], ddof=1)),
             "x": float(s2["x"]), "y": float(s2["y"]),
-            "damping": d, "n": int(ok.sum()), "n_chromatin": int(g.dna.sum())}
+            "damping": d, "N": int(ok.sum()), "N_chromatin": int(g.dna.sum())}
 
 
 def required_ratio(meas: dict, kd_sd: float = gdm.KD_SD) -> dict:
     """What the ribosome/machinery channel ratio must be to hit the RPE-1 numbers.
 
-    With slope_u = A_i - kd_i and slope_c = slope_u + D_i, and D_i independent of
+    With slope_m = A_i - kd_i and slope_p = slope_m + D_i, and D_i independent of
     kd_i, the regression slope of the protein response on the mRNA response is
 
-        slope = 1 + cov(A, D) / var(slope_u) = 1 + rho sigma_1 sigma_2 / sd_u^2
+        slope = 1 + cov(A, D) / var(slope_m) = 1 + rho_AD sigma_1 sigma_2 / sd_m^2
 
-    and the protein spread is sd_c^2 = sigma_1^2 + sigma_2^2 + 2 rho sigma_1
-    sigma_2.  The three measured numbers therefore fix sigma_1, sigma_2 and rho.
+    and the protein spread is sd_p^2 = sigma_1^2 + sigma_2^2 + 2 rho_AD sigma_1
+    sigma_2.  The three measured numbers therefore fix sigma_1, sigma_2 and rho_AD.
 
     kd_sd is the degradation spread the model actually carries, which is a
     fitted parameter since layout 7, so the split of the measured mRNA spread
@@ -220,11 +221,11 @@ def required_ratio(meas: dict, kd_sd: float = gdm.KD_SD) -> dict:
     sc = meas["prot_g1_sd_true"]
     slope = meas["damping_g1"]["slope_corrected"]
     s1 = float(np.sqrt(max(0.0, su**2 - kd_sd**2)))
-    K = (slope - 1.0) * su**2                 # = rho sigma_1 sigma_2
-    s2 = float(np.sqrt(max(0.0, sc**2 - s1**2 - 2.0 * K)))
-    rho = K / (s1 * s2) if s2 > 0 else float("nan")
-    return {"sigma_1": s1, "sigma_2": s2, "rho": rho, "ratio": s2 / s1,
-            "K": float(K)}
+    cov_AD = (slope - 1.0) * su**2                 # = rho_AD sigma_1 sigma_2
+    s2 = float(np.sqrt(max(0.0, sc**2 - s1**2 - 2.0 * cov_AD)))
+    rho_AD = cov_AD / (s1 * s2) if s2 > 0 else float("nan")
+    return {"sigma_1": s1, "sigma_2": s2, "rho_AD": rho_AD, "ratio": s2 / s1,
+            "cov_AD": float(cov_AD)}
 
 
 def spread_at(par: gdm.Params, group: np.ndarray, ratio: float,
@@ -235,7 +236,7 @@ def spread_at(par: gdm.Params, group: np.ndarray, ratio: float,
     ref = gdm.reference_state(par, g)
     s1 = gdm.steady(par, g, 1.0, 1.0, ref)
     s2 = gdm.steady(par, g, ratio, 1.0, ref)
-    c = (np.log2(s2["c"]) - np.log2(s1["c"])) / np.log2(ratio)
+    c = (np.log2(s2["p_tilde"]) - np.log2(s1["p_tilde"])) / np.log2(ratio)
     ok = np.isfinite(c) & ~g.dna
     return float(np.std(c[ok], ddof=1))
 
@@ -260,10 +261,10 @@ def main(path: str = "fit_local.json"):
     print("1. LIVER 2x2 - observed spread, noise injected by the design, what is left")
     print("   the two tiers differ in tau by a factor 2.7, so they are separated")
     print("%-10s %6s %7s %10s %10s %10s"
-          % ("tier", "n", "tau", "", "observed", "noise"))
+          % ("tier", "N", "tau", "", "observed", "noise"))
     for tier in ("measured", "imputed", "all"):
         r = liv[tier]
-        print("%-10s %6d %7s" % (tier, r["n"],
+        print("%-10s %6d %7s" % (tier, r["N"],
                                  "%.4f" % r["tau"] if r["tau"] else "  -  "))
         for k in ("a", "b", "delta"):
             print("    %-6s %6s %7s %10.4f %10.4f %10.4f"
@@ -280,15 +281,15 @@ def main(path: str = "fit_local.json"):
                  meas[f"prot_{phase}_err"], meas[f"prot_{phase}_sd_true"]))
     for phase in ("g1", "g2"):
         d = meas[f"damping_{phase}"]
-        print("   damping %s n %d  slope %.3f  corrected %.3f  corr %.3f  sd ratio %.3f"
-              % (phase.upper(), d["n"], d["slope"], d["slope_corrected"],
+        print("   damping %s N %d  slope %.3f  corrected %.3f  corr %.3f  sd ratio %.3f"
+              % (phase.upper(), d["N"], d["slope"], d["slope_corrected"],
                  d["corr"], d["sd_ratio"]))
 
     print("=" * 78)
     print("3. TURNOVER ELASTICITIES (RPE-1, degradation rate = ln2/T50 - mu)")
     for key, label in (("mrna", "mRNA   "), ("prot", "protein")):
         t = trn[key]
-        print("   %s n %4d  mean %+.4f  median %+.4f" % (label, t["n"], t["mean"], t["median"]))
+        print("   %s N %4d  mean %+.4f  median %+.4f" % (label, t["N"], t["mean"], t["median"]))
         print("            robust sd %.4f  sd %.4f  error of the mean %.4f"
               % (t["sd_raw"], t["sd_mean"], t["err_mean"]))
         print("            replicate reliability %.3f, of the published mean %.3f"
@@ -306,8 +307,8 @@ def main(path: str = "fit_local.json"):
                       / trn["mrna"]["sd_true_spearman"])))
     print("   subtraction value %.4f from the Spearman-Brown value %.4f."
           % (trn["mrna"]["sd_true_variance"], trn["mrna"]["sd_true_spearman"]))
-    print("   corr(kd, kl): raw %+.3f over n=%d, but the mRNA elasticity's"
-          % (trn["corr_kd_kl_raw"], trn["matched_n"]))
+    print("   corr(kd, kl): raw %+.3f over N=%d, but the mRNA elasticity's"
+          % (trn["corr_kd_kl_raw"], trn["matched_N"]))
     print("   reliability in that subset is %+.3f, so the correlation is not measurable"
           % trn["matched_mrna_reliability"])
     print("   the model carries kd_sd %.4f (fitted, layout 7; prior %.3f) and"
@@ -316,26 +317,26 @@ def main(path: str = "fit_local.json"):
 
     print("=" * 78)
     print("4. MODEL CHANNELS AT THE FITTED OPTIMUM")
-    print("   %d free genes, %d chromatin genes excluded" % (ch["n"], ch["n_chromatin"]))
-    print("   machinery channel sigma_1 = sd(A) = %.4f   (A = slope_u + kd)" % ch["sigma_1"])
-    print("   ribosome  channel sigma_2 = sd(D) = %.4f   (D = slope_c - slope_u)"
+    print("   %d free genes, %d chromatin genes excluded" % (ch["N"], ch["N_chromatin"]))
+    print("   machinery channel sigma_1 = sd(A) = %.4f   (A = slope_m + kd)" % ch["sigma_1"])
+    print("   ribosome  channel sigma_2 = sd(D) = %.4f   (D = slope_p - slope_m)"
           % ch["sigma_2"])
     print("   corr(A, D) %+.4f   ratio sigma_2/sigma_1 = %.4f   free pool x %.4f y %.4f"
-          % (ch["corr_u_v"], ch["ratio"], ch["x"], ch["y"]))
-    print("   model damping %.3f  corr %.3f  sd_u %.3f  sd_c %.3f"
+          % (ch["rho_AD"], ch["ratio"], ch["x"], ch["y"]))
+    print("   model damping %.3f  corr %.3f  sd_m %.3f  sd_p %.3f"
           % (ch["damping"]["slope"], ch["damping"]["corr"],
-             ch["damping"]["sd_u"], ch["damping"]["sd_c"]))
+             ch["damping"]["sd_m"], ch["damping"]["sd_p"]))
 
     print("=" * 78)
     print("5. WHAT THE DATA REQUIRE")
     print("   sigma_1 %.4f  sigma_2 %.4f  rho %+.4f  ratio %.4f"
-          % (req["sigma_1"], req["sigma_2"], req["rho"], req["ratio"]))
+          % (req["sigma_1"], req["sigma_2"], req["rho_AD"], req["ratio"]))
     print("   the model has sigma_1 %.4f sigma_2 %.4f rho %+.4f ratio %.4f"
-          % (ch["sigma_1"], ch["sigma_2"], ch["corr_u_v"], ch["ratio"]))
+          % (ch["sigma_1"], ch["sigma_2"], ch["rho_AD"], ch["ratio"]))
     print("   the ribosome channel has to change by a factor %.2f in relative terms"
           % (req["ratio"] / max(ch["ratio"], 1e-9)))
     print("   and the channel correlation has to move from %+.3f to %+.3f"
-          % (ch["corr_u_v"], req["rho"]))
+          % (ch["rho_AD"], req["rho_AD"]))
     print("=" * 78)
     print("6. THE LIVER SETS A CEILING THE MODEL CANNOT CROSS")
     print("   the liver 2n volume ratio is %.3f (log2 %.3f) and the RPE-1 ratio is"

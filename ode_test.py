@@ -70,12 +70,12 @@ def _clean(x) -> np.ndarray:
 def _stats(x) -> dict:
     x = _clean(x)
     q = np.quantile(x, [0.05, 0.25, 0.50, 0.75, 0.95])
-    return {"n": int(x.size), "mean": float(x.mean()), "sd": float(x.std(ddof=1)),
+    return {"N": int(x.size), "mean": float(x.mean()), "sd": float(x.std(ddof=1)),
             "q05": float(q[0]), "q25": float(q[1]), "q50": float(q[2]),
             "q75": float(q[3]), "q95": float(q[4])}
 
 
-def ramp_then_hold(v0: float, v_end: float, t_ramp: float, t_total: float):
+def ramp_then_hold(v0: float, v_tilde_end: float, t_ramp: float, t_total: float):
     """Exponential growth at a constant rate, then a plateau.
 
     Two trajectories with different t_ramp reach the same volume at different
@@ -83,8 +83,8 @@ def ramp_then_hold(v0: float, v_end: float, t_ramp: float, t_total: float):
     """
     def f(t):
         if t <= t_ramp:
-            return v0 * (v_end / v0) ** (t / t_ramp)
-        return v_end
+            return v0 * (v_tilde_end / v0) ** (t / t_ramp)
+        return v_tilde_end
     return f
 
 
@@ -94,7 +94,7 @@ def ramp_then_hold(v0: float, v_end: float, t_ramp: float, t_total: float):
 
 
 def consistency(par: Params, g: gdm.Genes, rates: D.Rates) -> dict:
-    """Integrate to steady state at several (v, s, growth) and compare with gdm.
+    """Integrate to steady state at several (v_tilde, s, growth) and compare with gdm.
 
     The ODE and gdm.steady use different units for the protein amount - the ODE
     carries molecules, the closed form a dimensionless concentration - so they
@@ -106,18 +106,18 @@ def consistency(par: Params, g: gdm.Genes, rates: D.Rates) -> dict:
     conds = [(1.0, 1.0, 1.0), (2.169, 1.0, 1.0), (0.58, 1.0, 1.0),
              (1.5, 2.0, 1.0), (1.5, 1.0, 1.6), (1.5, 1.0, 0.6)]
     r = []
-    for v, s, gr in conds:
-        out = D.integrate(par, g, rates, lambda t: v, lambda t: s, 400.0,
-                          n_out=3, growth=gr, v0=v, s0=s)
-        st = gdm.steady(par, g, v, s, ref, gr)
-        r.append(np.log2(out["c"][:, -1] / st["c"]))
+    for v_tilde, s, gr in conds:
+        out = D.integrate(par, g, rates, lambda t: v_tilde, lambda t: s, 400.0,
+                          n_out=3, growth=gr, v0=v_tilde, s0=s)
+        st = gdm.steady(par, g, v_tilde, s, ref, gr)
+        r.append(np.log2(out["p_tilde"][:, -1] / st["p_tilde"]))
     r = np.array(r)
     return {"conds": conds,
             "max_dev_log2": float(np.nanmax(np.abs(r - r[0]))),
             "offset_mean": float(np.nanmean(r[0][~g.dna])),
             "offset_sd": float(np.nanstd(r[0][~g.dna])),
             "offset_chromatin": float(np.nanmax(np.abs(r[:, g.dna]))),
-            "n_free": int((~g.dna).sum())}
+            "N_free": int((~g.dna).sum())}
 
 
 # ---------------------------------------------------------------------------
@@ -139,7 +139,7 @@ def _half_time(t: np.ndarray, x: np.ndarray, x_ss: np.ndarray) -> np.ndarray:
 
 
 def relaxation(par: Params, g: gdm.Genes, rates: D.Rates,
-               v: float = 2.169, t_end: float = 240.0) -> dict:
+               v_tilde: float = 2.169, t_end: float = 240.0) -> dict:
     """Half-time of each pool after a 2-fold perturbation of that pool alone.
 
     The two pools are slaved to the instantaneous state, so a perturbation of
@@ -147,24 +147,24 @@ def relaxation(par: Params, g: gdm.Genes, rates: D.Rates,
     relaxes at delta alone; a perturbation of the protein amount leaves the
     ribosome demand untouched and the protein relaxes at lambda alone.  Both
     rates are measured half-lives, so the ratio to the expected per-gene value
-    T50_0 * v^(-kd_i) should come out at 1 for every gene.
+    T50_0 * v_tilde^(-kd_i) should come out at 1 for every gene.
     """
-    out0 = D.integrate(par, g, rates, lambda t: v, lambda t: 1.0, 1.0, n_out=2,
-                       v0=v)
+    out0 = D.integrate(par, g, rates, lambda t: v_tilde, lambda t: 1.0, 1.0, n_out=2,
+                       v0=v_tilde)
     free = out0["free"]
     m_ss = out0["m"][free, 0]
     p_ss = out0["p"][free, 0]
-    res = {"v": v}
+    res = {"v_tilde": v_tilde}
     t50_m = np.log(2.0) / rates.delta0[free]
     t50_p = np.log(2.0) / rates.lambda0[free]
     for name, key, m0, p0, t50, expo in (
         ("mrna", "m", 2.0 * m_ss, p_ss, t50_m, g.kd[free]),
         ("prot", "p", m_ss, 2.0 * p_ss, t50_p, g.kl[free]),
     ):
-        out = D.integrate(par, g, rates, lambda t: v, lambda t: 1.0, t_end,
+        out = D.integrate(par, g, rates, lambda t: v_tilde, lambda t: 1.0, t_end,
                           n_out=961, m0=m0, p0=p0)
         half = _half_time(out["t"], out[key][free], out[key][free, -1])
-        expect = t50 * v ** (-expo)
+        expect = t50 * v_tilde ** (-expo)
         ratio = half / expect
         res[name] = {"t50_median": float(np.nanmedian(half)),
                      "t50_expected_median": float(np.nanmedian(expect)),
@@ -180,7 +180,7 @@ def relaxation(par: Params, g: gdm.Genes, rates: D.Rates,
 
 
 def growth_independence(par: Params, g: gdm.Genes, rates: D.Rates,
-                        v_end: float = 2.169, t_total: float = 960.0,
+                        v_tilde_end: float = 2.169, t_total: float = 960.0,
                         n_grid: int = 40) -> dict:
     """Same final volume reached at different growth rates: same endpoint.
 
@@ -191,22 +191,22 @@ def growth_independence(par: Params, g: gdm.Genes, rates: D.Rates,
     which has to shrink as the ramp slows.  The reference is the true steady
     state at each volume, not another ramp, which would itself still be lagging.
     """
-    vg = np.exp(np.linspace(0.0, np.log(v_end), n_grid))
+    vg = np.exp(np.linspace(0.0, np.log(v_tilde_end), n_grid))
     free = None
     lss = []
-    for v in vg:
-        r = D.integrate(par, g, rates, lambda t, v=v: v, lambda t: 1.0, 1.0,
-                        n_out=2, v0=v)
+    for v_tilde in vg:
+        r = D.integrate(par, g, rates, lambda t, v_tilde=v_tilde: v_tilde, lambda t: 1.0, 1.0,
+                        n_out=2, v0=v_tilde)
         free = r["free"]
-        lss.append(np.log2(r["c"][free, 0]))
+        lss.append(np.log2(r["p_tilde"][free, 0]))
     lss = np.array(lss)
     lv = np.log(vg)
-    out = {"v_end": v_end, "t_total": t_total}
+    out = {"v_tilde_end": v_tilde_end, "t_total": t_total}
     for t_ramp in (24.0, 120.0, 480.0):
         r = D.integrate(par, g, rates,
-                        ramp_then_hold(1.0, v_end, t_ramp, t_total),
+                        ramp_then_hold(1.0, v_tilde_end, t_ramp, t_total),
                         lambda t: 1.0, t_total, n_out=3841)
-        c = np.log2(r["c"][free])
+        c = np.log2(r["p_tilde"][free])
         lvt = np.log(r["V"])
         idx = np.argsort(lvt)
         interp = np.stack([np.interp(lv, lvt[idx], c[i, idx])
@@ -248,8 +248,8 @@ def measured_timecourse() -> dict:
     return out
 
 
-def _mrna_ss(st: dict, g: gdm.Genes, v: float) -> np.ndarray:
-    return st["theta"] * v ** (-1.0 - g.kd)
+def _mrna_ss(st: dict, g: gdm.Genes, v_tilde: float) -> np.ndarray:
+    return st["theta"] * v_tilde ** (-1.0 - g.kd)
 
 
 def _lag(traj: np.ndarray, ss: np.ndarray, traj0: np.ndarray, ss0: np.ndarray,
@@ -257,10 +257,12 @@ def _lag(traj: np.ndarray, ss: np.ndarray, traj0: np.ndarray, ss0: np.ndarray,
     """Two lag measures, both free of the constant unit offset between the ODE
     and the closed form.
 
-    complete  slope of log2 c(t) - log2 c(0) regressed on log2 c_ss(V(t)) -
-              log2 c_ss(V(0)) across genes: the fraction of the volume response
+    complete  slope of log2 p_tilde(t) - log2 p_tilde(0) regressed on
+              log2 p_tilde_ss(V(t)) - log2 p_tilde_ss(V(0)) across genes: the
+              fraction of the volume response
               that has been delivered.  1 means the pool has caught up.
-    residual  median over genes of log2 c(t) - log2 c_ss(V(t)), with the same
+    residual  median over genes of log2 p_tilde(t) - log2 p_tilde_ss(V(t)),
+              with the same
               difference at t = 0 subtracted, in log2 units - how far the pool
               still is from where the volume alone would put it.
     """
@@ -283,13 +285,13 @@ def timecourse(par: Params, g: gdm.Genes, rates: D.Rates,
     v_s, v_l = 1.0, V_LARGE_FL / V_ANCHOR_FL
     n_out = int(t_end) + 1
     res = {}
-    for name, v_end in (("small", v_s), ("large", v_l)):
+    for name, v_tilde_end in (("small", v_s), ("large", v_l)):
         res[name] = D.integrate(par, g, rates,
-                                D.volume_ramp(v0, v_end, t_end),
+                                D.volume_ramp(v0, v_tilde_end, t_end),
                                 lambda t: 1.0, t_end, n_out=n_out, v0=v0)
     ref = gdm.reference_state(par, g)
     ss0 = gdm.steady(par, g, v0, 1.0, ref)
-    out = {"v0": v0, "v_small": v_s, "v_large": v_l, "t_end_h": t_end}
+    out = {"v_tilde0": v0, "v_tilde_small": v_s, "v_tilde_large": v_l, "t_end_h": t_end}
     for day in (1, 2, 3, 4, 5):
         j = int(day * DAY_H)
         vs = float(res["small"]["V"][j])
@@ -297,13 +299,13 @@ def timecourse(par: Params, g: gdm.Genes, rates: D.Rates,
         dl = np.log2(vl / vs)
         ss_s = gdm.steady(par, g, vs, 1.0, ref)
         ss_l = gdm.steady(par, g, vl, 1.0, ref)
-        rec = {"v_small": vs, "v_large": vl}
-        for mod, key in (("mrna", "u"), ("prot", "c")):
+        rec = {"v_tilde_small": vs, "v_tilde_large": vl}
+        for mod, key in (("mrna", "m_tilde"), ("prot", "p_tilde")):
             if mod == "mrna":
                 s0, sa, sb = (_mrna_ss(ss0, g, v0), _mrna_ss(ss_s, g, vs),
                               _mrna_ss(ss_l, g, vl))
             else:
-                s0, sa, sb = ss0["c"], ss_s["c"], ss_l["c"]
+                s0, sa, sb = ss0["p_tilde"], ss_s["p_tilde"], ss_l["p_tilde"]
             traj = np.log2(res["large"][key][:, j]) - np.log2(res["small"][key][:, j])
             rec[f"{mod}_slope"] = traj / dl
             ua = res["large"][key][:, j] / np.nansum(res["large"][key][:, j])
@@ -313,7 +315,7 @@ def timecourse(par: Params, g: gdm.Genes, rates: D.Rates,
             for line, ss in (("small", ss_s), ("large", ss_l)):
                 sline = _mrna_ss(ss, g, vs if line == "small" else vl)
                 if mod == "prot":
-                    sline = ss["c"]
+                    sline = ss["p_tilde"]
                 rec[f"{mod}_{line}"] = _lag(res[line][key][:, j], sline,
                                             res[line][key][:, 0], s0)
         out[day] = rec
@@ -347,21 +349,22 @@ def main(path: str = "fit_local.json", seed: int = 3):
                   else float(o))
 
     print("1. the integrated steady state against the closed form")
-    print("   conditions (v, s, growth): %s" % (con["conds"],))
+    print("   conditions (v_tilde, s, growth): %s" % (con["conds"],))
     print("   the two cannot agree gene by gene in absolute terms: gdm.steady")
     print("   carries no per-gene production rate, so its c_i is relative to gene")
     print("   i's own reference, while the integrator carries molecules.  The")
     print("   constant between them is psi*demand_i/(lambda_0*theta0_i), here")
     print("   mean %+.2f sd %.2f log2 over %d free genes, and the chromatin class"
-          % (con["offset_mean"], con["offset_sd"], con["n_free"]))
+          % (con["offset_mean"], con["offset_sd"], con["N_free"]))
     print("   has no such constant at all (max %.1e)." % con["offset_chromatin"])
-    print("   max |log2 c_ode - log2 c_gdm| after removing that constant,")
+    print("   max |log2 p_tilde_ode - log2 p_tilde_gdm| after removing that"
+          " constant,")
     print("   over all conditions and genes: %.2e" % con["max_dev_log2"])
     print()
 
-    print("2. relaxation half-times at v = %.3f, from a 2-fold perturbation of"
-          % rel["v"])
-    print("   one pool; the expected value is T50_i * v^(-kd_i) per gene, with")
+    print("2. relaxation half-times at v_tilde = %.3f, from a 2-fold perturbation of"
+          % rel["v_tilde"])
+    print("   one pool; the expected value is T50_i * v_tilde^(-kd_i) per gene, with")
     print("   T50_i drawn from the measured RPE-1 distribution (log sd %.3f mRNA,"
           % D.SD_LN_T50_MRNA)
     print("   %.3f protein)" % D.SD_LN_T50_PROT)
@@ -380,7 +383,8 @@ def main(path: str = "fit_local.json", seed: int = 3):
     print("   different rates.  mu(t) enters only through dV/dt, so the plateau")
     print("   must be identical and the transient difference must be pure lag.")
     print("%-14s %14s %14s %14s"
-          % ("ramp time", "median |dlog2 c|", "max |dlog2 c|", "plateau max"))
+          % ("ramp time", "median |dlog2 p_tilde|", "max |dlog2 p_tilde|",
+             "plateau max"))
     for t_ramp in (24.0, 120.0, 480.0):
         d = gi[t_ramp]
         print("%-14.0f %14.3f %14.3f %14.2e"
@@ -392,7 +396,7 @@ def main(path: str = "fit_local.json", seed: int = 3):
 
     print("4. Cell Reports 2026 time course, V %.0f -> %.0f / %.0f fL over %.0f days"
           % (D.V_REF_FL, V_SMALL_FL, V_LARGE_FL, T_COURSE_D))
-    print("   v is anchored at %.0f fL, the same anchor rpe1_test.py uses"
+    print("   v_tilde is anchored at %.0f fL, the same anchor rpe1_test.py uses"
           % V_ANCHOR_FL)
     print("   residual from the steady state at the same volume, log2 units")
     print("%-5s %10s %10s %10s %10s"

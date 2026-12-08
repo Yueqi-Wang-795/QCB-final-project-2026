@@ -149,24 +149,24 @@ def noise_model(df: pd.DataFrame) -> dict:
     d = c[:, 3] - c[:, 2] - c[:, 1] + c[:, 0]
     measured = np.abs(d) > 1e-9
     nu2 = float(np.mean(d[measured] ** 2) / 4.0)
-    k1 = X[1, 0] - X[0, 0]
-    k2 = X[3, 0] - X[2, 0]
+    l1 = X[1, 0] - X[0, 0]
+    l2 = X[3, 0] - X[2, 0]
     grp = df["group"].to_numpy()
 
     def cell_tau2(m: np.ndarray) -> tuple[float, float]:
         n = int(m.sum())
         S = np.cov(c[m].T)
-        # C1 = a*k1, C2 = a*k2 and C3 = a*(X20 - X00) + b, so the biological part
-        # of cov(C1, C3) is k1*K and of cov(C2, C3) is k2*K, with
-        # K = (X20 - X00)*var(a) + cov(a, b).  K is not cov(a, b) alone: the 4n
+        # C1 = a*l1, C2 = a*l2 and C3 = a*(X20 - X00) + b, so the biological part
+        # of cov(C1, C3) is l1*K_cal and of cov(C2, C3) is l2*K_cal, with
+        # K_cal = (X20 - X00)*var(a) + cov(a, b).  K_cal is not cov(a, b) alone: the 4n
         # small cells are 1.95x the volume of the 2n small cells, so the ploidy
         # contrast also carries a size change.
-        K = float((S[0, 2] + S[1, 2]) / (k1 + k2))
-        t2 = max(float(((S[0, 2] - S[1, 2]) - (k1 - k2) * K) / 2.0), 0.0)
+        K_cal = float((S[0, 2] + S[1, 2]) / (l1 + l2))
+        t2 = max(float(((S[0, 2] - S[1, 2]) - (l1 - l2) * K_cal) / 2.0), 0.0)
         v02 = (S[0, 0] * S[2, 2] + S[0, 2] ** 2) / n
         v12 = (S[1, 1] * S[2, 2] + S[1, 2] ** 2) / n
         c12 = (S[0, 1] * S[2, 2] + S[0, 2] * S[1, 2]) / n
-        var = (k2**2 * v02 + k1**2 * v12 - 2 * k1 * k2 * c12) / (k1 + k2) ** 2
+        var = (l2**2 * v02 + l1**2 * v12 - 2 * l1 * l2 * c12) / (l1 + l2) ** 2
         return t2, float(var)
 
     tau = np.zeros(len(df))
@@ -176,9 +176,9 @@ def noise_model(df: pd.DataFrame) -> dict:
     for name, m in (("measured", measured), ("imputed", ~measured)):
         t2, _ = cell_tau2(m)
         S = np.cov(c[m].T)
-        tiers[name] = {"n": int(m.sum()), "tau": float(np.sqrt(t2)),
+        tiers[name] = {"N": int(m.sum()), "tau": float(np.sqrt(t2)),
                        "nu": float(np.sqrt(nu2)),
-                       "K_size_ploidy": float((S[0, 2] + S[1, 2]) / (k1 + k2)),
+                       "K_cal": float((S[0, 2] + S[1, 2]) / (l1 + l2)),
                        "Sigma_Y": _sigma_y(t2, nu2)}
         prior = 1.0
         for g in sorted(set(grp)):
@@ -204,7 +204,7 @@ def noise_model(df: pd.DataFrame) -> dict:
             tau[mg] = np.sqrt(t2g)
             nu[mg] = np.sqrt(n2g)
             cells[f"{g}/{name}"] = {
-                "n": n, "tau_raw": float(np.sqrt(raw)), "tau": float(np.sqrt(t2g)),
+                "N": n, "tau_raw": float(np.sqrt(raw)), "tau": float(np.sqrt(t2g)),
                 "weight": float(w), "nu": float(np.sqrt(n2g))}
 
     tau2 = float(np.mean(tau ** 2))
@@ -235,7 +235,7 @@ def noise_model(df: pd.DataFrame) -> dict:
         "corr_ab_err": float(cov_ab[0, 1] / np.sqrt(cov_ab[0, 0] * cov_ab[1, 1])),
         "interaction_noise_sd": float(np.sqrt(k_int @ Sigma_Y @ k_int)),
         "tail": tail,
-        "noise_tail": (tail["p1"], tail["p2"], tail["k1"], tail["k2"]),
+        "noise_tail": (tail["pi1"], tail["pi2"], tail["phi1"], tail["phi2"]),
     }
 
 
@@ -247,9 +247,9 @@ def noise_tail() -> dict:
     measurement error.  Three such differences are available and all three are
     heavy-tailed:
 
-        yeast protein size slope, exp 1 - mean(exp 2, 3)   n = 2375
-        RPE-1 protein size slope G1, rep 1 - rep 2         n = 1617
-        RPE-1 protein size slope G2, rep 1 - rep 2         n = 1617
+        yeast protein size slope, exp 1 - mean(exp 2, 3)   N = 2375
+        RPE-1 protein size slope G1, rep 1 - rep 2         N = 1617
+        RPE-1 protein size slope G2, rep 1 - rep 2         N = 1617
 
     A Gaussian noise model predicts P(|z| > 3) = 0.0027; the three give 0.0156,
     0.0167 and 0.0155, and the liver exponents themselves give 0.0152 (a), 0.0160
@@ -258,8 +258,8 @@ def noise_tail() -> dict:
     biology cannot produce a tail at all, because gamma_i is a bounded function
     of u_i in [0, n] and v_i in [0, 1].
 
-    The tail is modelled as a three-point scale contamination: a fraction p1 of
-    the genes carry a scale k1, a fraction p2 carry a larger scale k2 and the
+    The tail is modelled as a three-point scale contamination: a fraction pi1 of
+    the genes carry a scale phi1, a fraction pi2 carry a larger scale phi2 and the
     rest carry 1.  For a scale mixture the exceedance probabilities and the
     fourth moment are both exact functions of the mixing weights and scales, so
     nothing here is simulated:
@@ -285,7 +285,7 @@ def noise_tail() -> dict:
     A Student-t scale fits the same data with 3.1-3.9 degrees of freedom.  Its
     variance is finite - nu/(nu-2), so 2.2 at nu = 3.5 - so variance is not the
     reason to prefer the contamination.  Boundedness is: the contamination caps
-    every gene's scale at k2, whereas a t with nu ~ 3.5 has polynomial tails and
+    every gene's scale at phi2, whereas a t with nu ~ 3.5 has polynomial tails and
     one gene can then dominate a small functional class.
     """
     if _TAIL_CACHE:
@@ -309,7 +309,7 @@ def noise_tail() -> dict:
         diffs.append((name, x))
         z = (x - x.mean()) / x.std(ddof=1)
         out[name] = {
-            "n": int(x.size),
+            "N": int(x.size),
             "kurtosis": float(stats.kurtosis(x, fisher=False)),
             "p_gt2": float(np.mean(np.abs(z) > 2.0)),
             "p_gt3": float(np.mean(np.abs(z) > 3.0)),
@@ -325,26 +325,26 @@ def noise_tail() -> dict:
     T = np.array([2.0, 3.0, 4.0])
     target = [(tails(x), float(stats.kurtosis(x, fisher=False))) for _, x in diffs]
 
-    def mixture(p1, p2, k1, k2):
-        pp = np.array([1.0 - p1 - p2, p1, p2])
-        s = np.array([1.0, k1, k2])
+    def mixture(pi1, pi2, phi1, phi2):
+        pp = np.array([1.0 - pi1 - pi2, pi1, pi2])
+        s = np.array([1.0, phi1, phi2])
         m2 = float(np.sum(pp * s ** 2))
         m4 = float(np.sum(pp * s ** 4))
         return pp, s / np.sqrt(m2), m4 / m2 ** 2
 
-    def tails_an(p1, p2, k1, k2):
-        pp, sg, _ = mixture(p1, p2, k1, k2)
+    def tails_an(pi1, pi2, phi1, phi2):
+        pp, sg, _ = mixture(pi1, pi2, phi1, phi2)
         return np.sum(pp[:, None] * 2.0 * stats.norm.sf(T[None, :] / sg[:, None]), axis=0)
 
-    def kurt_an(p1, p2, k1, k2):
-        return mixture(p1, p2, k1, k2)[2]
+    def kurt_an(pi1, pi2, phi1, phi2):
+        return mixture(pi1, pi2, phi1, phi2)[2]
 
     def loss(th):
-        p1, p2, k1, k2 = th
-        if p1 + p2 >= 0.99:
+        pi1, pi2, phi1, phi2 = th
+        if pi1 + pi2 >= 0.99:
             return 1e6
-        acc = tails_an(p1, p2, k1, k2)
-        ku = 3.0 * kurt_an(p1, p2, k1, k2)
+        acc = tails_an(pi1, pi2, phi1, phi2)
+        ku = 3.0 * kurt_an(pi1, pi2, phi1, phi2)
         tot = 0.0
         for t, kk in target:
             tot += float(np.sum(((acc - t) / t) ** 2)) + ((ku - kk) / kk) ** 2
@@ -353,23 +353,23 @@ def noise_tail() -> dict:
     r = differential_evolution(
         loss, [(1e-5, 0.4), (1e-6, 0.1), (1.05, 6.0), (1.05, 30.0)],
         seed=0, tol=1e-8, maxiter=600, popsize=25)
-    p1, p2, k1, k2 = (float(v) for v in r.x)
-    out["p1"] = p1
-    out["p2"] = p2
-    out["k1"] = k1
-    out["k2"] = k2
+    pi1, pi2, phi1, phi2 = (float(v) for v in r.x)
+    out["pi1"] = pi1
+    out["pi2"] = pi2
+    out["phi1"] = phi1
+    out["phi2"] = phi2
     out["loss"] = float(r.fun)
-    out["kurtosis"] = 3.0 * kurt_an(p1, p2, k1, k2)
-    out["tails"] = tails_an(p1, p2, k1, k2)
+    out["kurtosis"] = 3.0 * kurt_an(pi1, pi2, phi1, phi2)
+    out["tails"] = tails_an(pi1, pi2, phi1, phi2)
     _TAIL_CACHE.update(out)
     return dict(out)
 
 
-def scale_from_uniform(u: np.ndarray, p1: float, p2: float,
-                       k1: float, k2: float) -> np.ndarray:
-    """Per-gene noise multiplier: p2 of the genes carry k2, p1 carry k1."""
+def scale_from_uniform(u: np.ndarray, pi1: float, pi2: float,
+                       phi1: float, phi2: float) -> np.ndarray:
+    """Per-gene noise multiplier: pi2 of the genes carry phi2, pi1 carry phi1."""
     u = np.asarray(u, dtype=float)
-    return np.where(u < p2, k2, np.where(u < p1 + p2, k1, 1.0))
+    return np.where(u < pi2, phi2, np.where(u < pi1 + pi2, phi1, 1.0))
 
 
 def _sigma_y(tau2: float, nu2: float) -> np.ndarray:

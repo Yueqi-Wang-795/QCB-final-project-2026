@@ -256,10 +256,10 @@ def cross_axis(par: Params, group: np.ndarray, ex: pd.DataFrame,
     promo_mean = float(np.mean(np.log2(b_f["theta"][free] / a_f["theta"][free])))
 
     gg, r, c_small2, c_large2 = states(lnw_fit)
-    c_large4 = np.log2(gdm.steady(par, gg, v4, s4, r)["c"])
-    c_small4 = np.log2(gdm.steady(par, gg, LIVER_V[2] / V0, LIVER_P[2] / LIVER_P[0], r)["c"])
+    c_large4 = np.log2(gdm.steady(par, gg, v4, s4, r)["p_tilde"])
+    c_small4 = np.log2(gdm.steady(par, gg, LIVER_V[2] / V0, LIVER_P[2] / LIVER_P[0], r)["p_tilde"])
     d4_model = c_large4 - c_small4
-    d2_model = np.log2(c_large2["c"]) - np.log2(c_small2["c"])
+    d2_model = np.log2(c_large2["p_tilde"]) - np.log2(c_small2["p_tilde"])
 
     X, _ = gdm.design_matrix()
     lv, lp = X[:, 0], X[:, 1]
@@ -269,7 +269,7 @@ def cross_axis(par: Params, group: np.ndarray, ex: pd.DataFrame,
     m = np.isfinite(d4_obs) & np.isfinite(d4_model) & np.isfinite(d4_genome)
     ok = m & free & (np.abs(d2_model - d2_obs) < 0.05)
     return {
-        "n": int(m.sum()),
+        "N": int(m.sum()),
         "rmse_model": float(np.sqrt(np.mean((d4_model[m] - d4_obs[m]) ** 2))),
         "rmse_genome": float(np.sqrt(np.mean((d4_genome[m] - d4_obs[m]) ** 2))),
         "r_model": float(np.corrcoef(d4_model[m], d4_obs[m])[0, 1]),
@@ -361,7 +361,7 @@ def cross_axis_transfer(par: Params, group: np.ndarray, tau: np.ndarray,
     gen = R * c1_obs
     m = np.isfinite(c1_obs) & np.isfinite(c2_obs) & np.isfinite(pred)
     return {
-        "n": int(m.sum()),
+        "N": int(m.sum()),
         "rmse_model": float(np.sqrt(np.mean((pred[m] - c2_obs[m]) ** 2))),
         "rmse_genome": float(np.sqrt(np.mean((gen[m] - c2_obs[m]) ** 2))),
         "r_model": float(np.corrcoef(pred[m], c2_obs[m])[0, 1]),
