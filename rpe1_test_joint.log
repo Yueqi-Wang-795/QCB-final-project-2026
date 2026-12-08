@@ -1,0 +1,24 @@
+size slopes; v = 1 is each cell type's own smallest cell, diploid
+modality   source         n     mean       sd  sd_true      q25      q75
+RPE-1 mrna data       10139   -0.113    0.431    0.405   -0.347   +0.117
+RPE-1 mrna model      56004   +0.124    0.421    0.421   -0.215   +0.424
+RPE-1 prot data        1617   -0.020    0.240    0.227   -0.132   +0.121
+RPE-1 prot model      56196   -0.012    0.286    0.286   -0.240   +0.192
+yeast mrna data        3483   +0.042    0.284      nan   -0.143   +0.202
+yeast mrna model      56004   +0.083    0.404    0.404   -0.232   +0.342
+yeast prot data        3483   -0.044    0.258    0.252   -0.185   +0.083
+yeast prot model      56196   -0.048    0.273    0.273   -0.264   +0.151
+  error of the published averages: RPE-1 mRNA 0.148, RPE-1 protein 0.077, yeast protein 0.056
+  the yeast mRNA slope has no published replicate, so its spread and its
+  regression slope below are not deconvolved (upper bounds on the spread)
+
+mRNA -> protein size-slope transfer (protein slope regressed on mRNA slope)
+source                       n    slope  slope_c     corr sd_ratio corr_true ratio_true
+RPE-1 G1 data             1519    0.494    0.596    0.802    0.616     0.941      0.634
+RPE-1 G2 data             1519    0.454    0.548    0.797    0.570     0.952      0.576
+RPE-1 model              56004    0.608    0.608    0.917    0.664     0.917      0.664
+yeast data                3483    0.571    0.571    0.628    0.910     0.643      0.889
+yeast model              56004    0.602    0.602    0.911    0.660     0.911      0.660
+  slope_c = corr_true * ratio_true on the matched gene set, with the
+  measurement error removed from both variables; the model rows carry
+  no error, so their two triples coincide

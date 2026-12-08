@@ -1,0 +1,94 @@
+==============================================================================
+FITTED (35 aggregate statistics, 20 parameters)
+statistic                          data      model        z
+gamma_mean                       0.0489     0.0605     0.58
+gamma_sd                         0.4176     0.4115    -0.30
+delta_mean                       0.0295     0.0204    -0.46
+delta_sd                         0.2449     0.2315    -0.67
+corr_delta_gamma                 0.4739     0.4862     0.31
+histone.gamma_mean               0.8862     0.9341     0.96
+histone.delta_mean              -0.1469    -0.1306     0.33
+histone.gamma_sd                 0.2547     0.3054     1.69
+ribosome.gamma_mean              0.2347     0.2259    -0.18
+ribosome.delta_mean             -0.0027     0.0486     1.03
+ribosome.gamma_sd                0.2226     0.2425     0.66
+mitoribosome.gamma_mean          0.0542     0.0862     0.64
+mitoribosome.delta_mean          0.0176     0.0171    -0.01
+mitoribosome.gamma_sd            0.1852     0.2010     0.53
+mitochondrion.gamma_mean        -0.1025    -0.0949     0.15
+mitochondrion.delta_mean        -0.0205     0.0044     0.50
+mitochondrion.gamma_sd           0.3691     0.3788     0.32
+other.gamma_mean                 0.0595     0.0719     0.25
+other.delta_mean                 0.0383     0.0222    -0.32
+other.gamma_sd                   0.4237     0.4144    -0.31
+==============================================================================
+PREDICTED (never used in the fit)
+gamma_kurt                       6.6884     4.0239
+delta_kurt                      11.4711     8.3226
+gamma_neg                        0.4495     0.4458
+delta_pos                        0.5985     0.5435
+corr_a_b                        -0.8135    -0.8282
+a_mean                          -0.0193    -0.0402
+a_sd                             0.3707     0.3610
+r2_full_median                   0.9163     0.9091
+r2_genome_median                 0.4600     0.4450
+r2_size_median                   0.3415     0.3035
+genome_wins                      0.5618     0.5760
+slope_b_on_minus_a               0.9164     0.9441
+i_sd                             0.3373     0.3375
+corr_c1_c2                       0.6403     0.5969
+corr_c1_c3                       0.2029     0.2303
+corr_c2_c3                      -0.2821    -0.3116
+resid_rms_median                 0.0430     0.0496
+interaction tail shape (quartiles of |interaction| itself - a shape
+check only: the residual space is one-dimensional and is the interaction)
+  best   i_sd data 0.035 model 0.043 | ratio data 0.845 model 0.840 | corr data 0.992 model 0.991
+  q2     i_sd data 0.099 model 0.115 | ratio data 0.895 model 0.856 | corr data 0.947 model 0.935
+  q3     i_sd data 0.197 model 0.204 | ratio data 0.972 model 0.876 | corr data 0.849 model 0.818
+  worst  i_sd data 0.636 model 0.614 | ratio data 1.082 model 0.980 | corr data 0.392 model 0.219
+gamma quantiles  data [-1.105, -0.589, -0.175, 0.042, 0.279, 0.692, 1.25]
+                 model [-0.88, -0.577, -0.221, 0.055, 0.338, 0.711, 1.011]
+delta quantiles  data [-0.703, -0.352, -0.068, 0.038, 0.137, 0.372, 0.729]
+                 model [-0.591, -0.326, -0.109, 0.021, 0.149, 0.37, 0.628]
+group sd of delta (held out)
+  histone        delta sd data 0.180 model 0.192
+  ribosome       delta sd data 0.166 model 0.160
+  mitoribosome   delta sd data 0.200 model 0.192
+  mitochondrion  delta sd data 0.255 model 0.240
+  other          delta sd data 0.245 model 0.233
+chromatin class: a spread is a prediction, only the gamma spread is fitted
+  histone        a mean data -1.033 model -1.065 | a sd data 0.239 model 0.210
+==============================================================================
+SIZE-RESPONSE AMPLIFICATION BY PLOIDY (distributional, no calibration)
+  4n/2n spread ratio per unit log2 volume: data 1.328  model 1.211
+  sd of the size contrast: data c1 0.4264 c2 0.4252 | model c1 0.4292 c2 0.3904
+  the mechanism reproduces the amplification without any per-gene fit;
+  what it cannot do is assign a threshold to an individual gene
+==============================================================================
+CROSS-AXIS OUT-OF-SAMPLE (calibrate on 2n, predict 4n)
+  maximum likelihood calibration
+    rmse_model       0.6336242458835983
+    rmse_genome      0.33811989521531044
+    r_model          0.5872714527186463
+    r_genome         0.6402896342267451
+    sd_obs           0.4251538567509402
+    sd_model         0.7769654308480608
+    sd_genome        0.35653790715136324
+    rmse_2n_fit      0.17113426199198437
+    share_calibrated 0.8915791729162202
+    share_clamped    0.12556245982429826
+    promoter_range   1.8551590262221287
+    promoter_mean    0.5830751673013619
+  posterior mode calibration
+    rmse_model       0.43547898387462974
+    rmse_genome      0.33811989521531044
+    r_model          0.30501089278050275
+    r_genome         0.6402896342267451
+    sd_obs           0.4251538567509402
+    sd_model         0.26661014483049655
+    sd_genome        0.35653790715136324
+    rmse_2n_fit      0.40827907405847397
+    share_calibrated 0.1146346689522177
+    share_clamped    0.024641097064495392
+    promoter_range   1.1338989658799326
+    promoter_mean    0.9589009574701018

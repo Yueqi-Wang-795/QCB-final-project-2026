@@ -1,0 +1,37 @@
+rapamycin 48 h, RPE-1, 4038 proteins (Zatulovskiy et al. 2022 Table 1)
+calibration: alpha_g, beta_g, sd_xi and the dose, but the model sees
+  only the three products, so the split between an elasticity and the
+  dose is arbitrary and only the products are identified:
+  alpha_g*log2(g) = +0.2144   beta_g*log2(g) = -0.0511   sd_xi*log2(g) = -0.2051
+  three identified combinations against four statistics, so the
+  calibration is over-determined by one and its residual (2.977) is a
+  goodness of fit on that degree of freedom, not optimiser convergence.
+  alpha_g*log2(g)/alpha_V = +0.3826 is the machinery channel's share of
+  the fitted regression slope +0.4129; the rest is the ribosome channel
+  and xi.  log2(g) = -0.0160 is the arbitrary split, not a result.
+
+48 h                        mean        sd      corr     slope
+measured                 -0.0308    0.2391   +0.4621   +0.4437
+model                    -0.0308    0.2607   +0.4881   +0.4129
+  size slope, not fitted: measured mean +0.0087 sd 0.2490 | model mean -0.0249 sd 0.3082
+  measurement error: size slope 0.0787, rapamycin ratio 0.0694
+  correlation with both errors removed: measured +0.5089 | model +0.4881
+
+chromatin, no free parameter: the genome-titrated class has gexp = 0
+  core histones    n=10  rapamycin +0.1198 (sd 0.2392)   size slope -0.8420
+  +HP1/CENPB/HMGN  n=16  rapamycin +0.0747 (sd 0.2059)   size slope -0.6989
+  model                  rapamycin +0.0000               size slope -1.0715
+  whole proteome: rapamycin -0.0308 (measured -0.0308); the chromatin class is
+  diluted by size but not by rapamycin, which is the 2022 paper's point
+
+24 h timepoint: dose refitted, alpha_g and beta_g held at the 48 h values
+  dose -0.012 (growth x0.992) vs 48 h dose -0.016; the elasticities are held
+  fixed, so the dose ratio 24h/48h = 0.745 is the identified quantity
+24 h                        mean        sd      corr     slope
+measured                 -0.0125    0.1800   +0.4530   +0.3274
+model                    -0.0135    0.1941   +0.4867   +0.3066
+
+internal consistency of the data, independent of the model: the 24 h and
+48 h responses should be scaled copies of each other
+  sd ratio 24h/48h 0.753 | slope ratio 0.738 | corr 0.453 vs 0.462
+  measurement error of the published ratios: 24 h 0.061, 48 h 0.069

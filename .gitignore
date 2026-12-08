@@ -1,0 +1,5 @@
+bohr/
+__pycache__/
+*.pyc
+_tmp_*
+*__tmp_*

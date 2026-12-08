@@ -1,0 +1,11 @@
+eta pinned at 0.8140
+start: liver loss 7.849, damping slope 1.034 (corr 0.989, sd ratio 1.046),
+       target 0.584 +- 0.025 (RPE-1 G1 0.596, yeast 0.571)
+       measured on the matched set, both errors removed: corr 0.941 sd_u 0.326 sd_c 0.207
+       bounds on
+w   0.0  liver   7.849  damping 1.034 (corr 0.989)  sd_u 0.288 sd_c 0.301  sd_lnk 1.148  rho intermediate 0.749
+w   1.0  start 0  total  19.939  liver 293.311  damping 0.588  passes 55.23 34.28 22.89 19.94  (877 s)
+w   1.0  start 1  total  23.093  liver 1636.443  damping 0.630  passes 55.43 34.46 26.06 23.09  (928 s)
+w   1.0  start 2  total  19.951  liver 1690.575  damping 0.631  passes 87.73 34.25 20.12 19.95  (926 s)
+w   1.0  start 3  total  19.626  liver 2121.780  damping 0.586  passes 20.67 19.97 19.88 19.63  (621 s)
+w   1.0  liver 2121.780  damping 0.586 (corr 0.729)  sd_u 0.355 sd_c 0.285  sd_lnk 1.933  rho intermediate 0.548  eta 0.814  mu_mito +0.391  chi 7.249 psi 3.547 sd_lnw 1.135 aV 0.794 aP 0.027 bV 1.009 bP -0.058  (best of 4)

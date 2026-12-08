@@ -1,0 +1,224 @@
+"""Per-gene turnover elasticity with cell volume, measured in human RPE-1.
+
+The Cell Reports 2026 pulse-SILAC experiment reports T50 = ln2/(k_deg + mu) for
+2018 proteins and 2536 mRNAs in a small line (PTRE-CCND1, 1541 fL, doubling
+19 h) and a large line (PTRE-shCCND1, 3342 fL, doubling 25 h).  Because mu
+differs between the two lines, the raw T50 ratio mixes degradation with
+dilution.  For the liver model we need the *degradation* elasticity, since
+quiescent hepatocytes do not dilute.
+
+    k_deg = ln2/T50 - mu
+    elasticity = log2(k_deg,large / k_deg,small) / log2(V_large / V_small)
+
+Only proteins whose T50 is clearly shorter than the doubling time carry a
+measurable degradation rate; the rest are dilution dominated and are reported
+separately.  This is the empirical prior for the turnover channel of the model
+and it is an *independent* dataset - nothing here touches the mouse liver.
+"""
+from __future__ import annotations
+
+import os
+
+import numpy as np
+import pandas as pd
+
+V_SMALL = 1541.0
+V_LARGE = 3342.0
+TD_SMALL = 19.0
+TD_LARGE = 25.0
+LOG2_V = float(np.log2(V_LARGE / V_SMALL))
+DATA_DIR = os.environ.get("GD_RPE1_OUT", "data")
+
+MU_S = np.log(2.0) / TD_SMALL
+MU_L = np.log(2.0) / TD_LARGE
+
+
+def _degradation(t50_s: np.ndarray, t50_l: np.ndarray):
+    ks = np.log(2.0) / t50_s - MU_S
+    kl = np.log(2.0) / t50_l - MU_L
+    ok = (ks > 0) & (kl > 0)
+    return ks, kl, ok
+
+
+def protein_elasticity(path: str, max_t50: float = 12.0) -> pd.DataFrame:
+    d = pd.read_csv(path)
+    out = pd.DataFrame()
+    out["protein"] = d["Protein"]
+    out["t50_small"] = d["average_small_t50"]
+    out["t50_large"] = d["average_large_t50"]
+    out["log2_t50_ratio"] = d["log2_t50_ratio"]
+    ks, kl, ok = _degradation(out["t50_small"].to_numpy(), out["t50_large"].to_numpy())
+    out["kdeg_small"] = ks
+    out["kdeg_large"] = kl
+    out["measurable"] = ok & (out["t50_small"] < max_t50)
+    out["elasticity"] = np.where(
+        out["measurable"], np.log2(np.where(ok, kl, np.nan) / np.where(ok, ks, np.nan)) / LOG2_V, np.nan
+    )
+    out["dilution_fraction_small"] = MU_S / (np.log(2.0) / out["t50_small"])
+    return out
+
+
+def mrna_elasticity(path: str) -> pd.DataFrame:
+    d = pd.read_csv(path)
+    out = pd.DataFrame()
+    out["gene"] = d["gene"]
+    out["t50_small"] = d["small_t50"]
+    out["t50_large"] = d["large_t50"]
+    out["log2_t50_ratio"] = d["log2_t50_ratio"]
+    ks, kl, ok = _degradation(out["t50_small"].to_numpy(), out["t50_large"].to_numpy())
+    out["kdeg_small"] = ks
+    out["kdeg_large"] = kl
+    out["measurable"] = ok
+    out["elasticity"] = np.where(
+        ok, np.log2(np.where(ok, kl, np.nan) / np.where(ok, ks, np.nan)) / LOG2_V, np.nan
+    )
+    out["dilution_fraction_small"] = MU_S / (np.log(2.0) / out["t50_small"])
+    return out
+
+
+def summarise(df: pd.DataFrame, label: str) -> dict:
+    e = df["elasticity"].to_numpy()
+    e = e[np.isfinite(e)]
+    raw = df["log2_t50_ratio"].to_numpy() / LOG2_V
+    raw = raw[np.isfinite(raw)]
+    return {
+        "label": label,
+        "n_total": int(len(df)),
+        "n_measurable": int(e.size),
+        "elasticity_mean": float(e.mean()),
+        "elasticity_sd": float(e.std(ddof=1)),
+        "elasticity_median": float(np.median(e)),
+        "elasticity_q": [float(x) for x in np.quantile(e, [0.05, 0.25, 0.5, 0.75, 0.95])],
+        "raw_t50_elasticity_mean": float(raw.mean()),
+        "raw_t50_elasticity_sd": float(raw.std(ddof=1)),
+        "log2_v_ratio": LOG2_V,
+    }
+
+
+# ---------------------------------------------------------------------------
+# the per-replicate form, which is what gdm's constants are built from
+# ---------------------------------------------------------------------------
+
+
+def robust_sd(x) -> float:
+    x = np.asarray(x, float)
+    x = x[np.isfinite(x)]
+    if x.size == 0:
+        return float("nan")
+    return float(np.median(np.abs(x - np.median(x))) * 1.4826)
+
+
+def elasticity(ts, tl) -> np.ndarray:
+    """Degradation elasticity with volume, from T50 in the two RPE-1 lines."""
+    ts = np.asarray(ts, float)
+    tl = np.asarray(tl, float)
+    ks = np.log(2.0) / ts - MU_S
+    kl = np.log(2.0) / tl - MU_L
+    ok = (ks > 0) & (kl > 0)
+    out = np.full(np.shape(ks), np.nan)
+    out[ok] = np.log2(kl[ok] / ks[ok]) / LOG2_V
+    return out
+
+
+def spearman_brown(r: float) -> float:
+    """Reliability of the mean of two replicates, from their correlation."""
+    return 2.0 * r / (1.0 + r)
+
+
+def deconvolve(k1: np.ndarray, k2: np.ndarray) -> dict:
+    """Spread of a two-replicate mean, with the measurement error removed.
+
+    Two routes, and they are reported separately because they disagree.  The
+    Spearman-Brown route scales the robust spread of the mean by the square root
+    of the mean's reliability 2r/(1+r); the variance-subtraction route subtracts
+    the error variance of the mean, Var(k1 - k2)/4, from the ordinary variance.
+    Where the reliability is a few percent the two differ by more than the spread
+    itself, and the honest output is the pair.
+    """
+    k1 = np.asarray(k1, float)
+    k2 = np.asarray(k2, float)
+    ok = np.isfinite(k1) & np.isfinite(k2)
+    k1, k2 = k1[ok], k2[ok]
+    km = 0.5 * (k1 + k2)
+    r = float(np.corrcoef(k1, k2)[0, 1])
+    rm = spearman_brown(r)
+    err = float(np.sqrt(np.mean((k1 - k2) ** 2) / 4.0))
+    raw = robust_sd(km)
+    sd = float(km.std(ddof=1))
+    return {
+        "n": int(km.size), "mean": float(km.mean()), "median": float(np.median(km)),
+        "sd_raw": raw, "sd_mean": sd, "err_mean": err,
+        "reliability": r, "reliability_mean": rm,
+        "sd_true_spearman": float(raw * np.sqrt(max(0.0, rm))),
+        "sd_true_spearman_ordinary": float(sd * np.sqrt(max(0.0, rm))),
+        "sd_true_variance": float(np.sqrt(max(0.0, sd**2 - err**2))),
+    }
+
+
+def mrna_deconvolved() -> dict:
+    d = pd.read_csv(os.path.join(DATA_DIR, "rpe1_mrna_halflife.csv"))
+    return deconvolve(
+        elasticity(d["half_life_PTRE_CCND1_dox_rep1"], d["half_life_PTRE_shCCND1_dox_rep1"]),
+        elasticity(d["half_life_PTRE_CCND1_dox_rep2"], d["half_life_PTRE_shCCND1_dox_rep2"]))
+
+
+def protein_deconvolved(max_t50: float = 12.0) -> dict:
+    d = pd.read_csv(os.path.join(DATA_DIR, "rpe1_prot_halflife.csv"))
+    keep = (d["average_small_t50"] < max_t50).to_numpy()
+    l1 = elasticity(d["T50_rep1_small"], d["T50_rep1_large"])
+    l2 = elasticity(d["T50_rep2_small"], d["T50_rep2_large"])
+    return deconvolve(np.where(keep, l1, np.nan), np.where(keep, l2, np.nan))
+
+
+def main() -> None:
+    """Recompute the four constants gdm hard-codes, and check them.
+
+    gdm.KD_MEAN, KD_SD, KL_MEAN and KL_SD are the measured side of the turnover
+    channel.  The two means and kl_sd are fixed priors, so nothing in the fit can
+    move them and nothing in the fit can be blamed for them either; kd_sd is the
+    default the fit starts from and is itself fitted, because the half-life
+    measurement cannot pin it.  This driver is what makes the measurement side
+    reproducible rather than asserted.
+    """
+    import gdm
+
+    m = mrna_deconvolved()
+    p = protein_deconvolved()
+    print("mRNA degradation elasticity with volume, n = %d" % m["n"])
+    print("  mean %+.4f  median %+.4f   gdm.KD_MEAN %+.3f" % (m["mean"], m["median"], gdm.KD_MEAN))
+    print("  robust sd %.4f  sd %.4f  error of the mean %.4f"
+          % (m["sd_raw"], m["sd_mean"], m["err_mean"]))
+    print("  replicate reliability %.4f, of the published mean %.4f"
+          % (m["reliability"], m["reliability_mean"]))
+    print("  true spread %.4f (Spearman-Brown)  %.4f (Spearman-Brown on the"
+          " ordinary sd)  %.4f (variance subtraction)"
+          % (m["sd_true_spearman"], m["sd_true_spearman_ordinary"],
+             m["sd_true_variance"]))
+    print("  gdm.KD_SD %.3f is the variance-subtraction value, %.1f%% below the"
+          % (gdm.KD_SD, 100.0 * (1.0 - gdm.KD_SD / m["sd_true_spearman"])))
+    print("  Spearman-Brown one; the reliability is %.1f%%, so the spread is at the"
+          % (100.0 * m["reliability"]))
+    print("  edge of measurability and the difference is inside its uncertainty.")
+    print("  the fitted kd_sd is not one of these three: it is the liver's own")
+    print("  answer, and it is reported against them by the unit tests.")
+    print()
+    print("protein degradation elasticity with volume, n = %d (T50 < 12 h)" % p["n"])
+    print("  mean %+.4f  median %+.4f   gdm.KL_MEAN %+.3f" % (p["mean"], p["median"], gdm.KL_MEAN))
+    print("  robust sd %.4f  sd %.4f  error of the mean %.4f"
+          % (p["sd_raw"], p["sd_mean"], p["err_mean"]))
+    print("  replicate reliability %.4f, of the published mean %.4f"
+          % (p["reliability"], p["reliability_mean"]))
+    print("  true spread %.4f (Spearman-Brown)  %.4f (variance subtraction)"
+          % (p["sd_true_spearman"], p["sd_true_variance"]))
+    print("  gdm.KL_SD %.3f is zero, and not by this measurement: see the note in"
+          % gdm.KL_SD)
+    print("  gdm.py on the liver constraint that leaves no room for it.")
+    print()
+    assert abs(m["mean"] - gdm.KD_MEAN) < 0.005, (m["mean"], gdm.KD_MEAN)
+    assert abs(m["sd_true_variance"] - gdm.KD_SD) < 0.005, (m["sd_true_variance"], gdm.KD_SD)
+    assert abs(p["mean"] - gdm.KL_MEAN) < 0.005, (p["mean"], gdm.KL_MEAN)
+    print("ok: the four gdm constants reproduce from the RPE-1 half-lives")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,49 @@
+measured, per unit NUCLEAR volume (Cell Reports 2026, mmc7/mmc8)
+  every exponent is a quantile-binned regression slope +- its standard error
+gene     ON               OFF              burst            amp             
+RAB7A    +0.568 +- 0.025  -0.508 +- 0.035  +1.065 +- 0.021  +0.497 +- 0.023 
+RHOA     +0.097 +- 0.053  -0.364 +- 0.046  +0.191 +- 0.070  +0.094 +- 0.018 
+
+model, per unit CELL volume (eta = 0.960, from the fit, never the burst data)
+median    +0.590  -0.590  +1.157  +0.567   +0.000   -0.036
+  per-gene period exponent, 5/50/95%: -0.438 -0.063 +0.352
+
+1. ON*OFF is size-independent: a structural consequence of k_off = q_i/E
+   RAB7A  ON*OFF +0.060 +- 0.043  (z = +1.40)  | model +0.000, identically zero
+   RHOA   ON*OFF -0.267 +- 0.070  (z = -3.83)  | model +0.000, identically zero
+   RAB7A is consistent with the scheme; RHOA is not, at 3.8 sigma.  Its
+   burst timing is therefore not set by the machinery pool, and the two
+   genes cannot be described by one symmetric mechanism.
+
+2. eta, from amp/ON.  amp = k_init = x^eta and ON = x, so eta = amp/ON.
+   The ratio is free of the nuclear-to-cell volume exponent.
+   RAB7A  eta = 0.875 +- 0.089  (ON +0.568 +- 0.025, amp +0.497 +- 0.023)
+   RHOA   eta = 0.973 +- 1.299  (ON +0.097 +- 0.053, amp +0.094 +- 0.018)
+   RHOA's ON exponent is not different from zero, so its eta is a ratio
+   with a vanishing denominator and carries no information.
+   per replicate, the same ratio gives
+   RAB7A  rep1 0.916  rep2 0.864  rep3 0.843  -> mean 0.875, between-replicate sd 0.038
+   RHOA   rep1 1.091  rep2 0.862  -> mean 0.976, between-replicate sd 0.162
+   RAB7A's three replicates agree to 0.038, tighter than the 0.089 delta
+   error, so eta = 0.875 is a property of the gene and not of one run.
+   model eta = +0.960, from the fit, never to the burst data
+   RAB7A vs model: -0.084, 0.9 sigma - the liver underestimates the
+   initiation elasticity by a factor 0.91.
+
+3. ON and OFF exponents are equal and opposite in the model, both = X_v:
+   RAB7A  ON +0.568 +- 0.025  OFF -0.508 +- 0.035  |ON/OFF| 1.12
+   RHOA   ON +0.097 +- 0.053  OFF -0.364 +- 0.046  |ON/OFF| 0.27
+   model ON/OFF: +0.590/-0.590  (|ON/OFF| 1.00)
+   RAB7A satisfies it; RHOA's ON response is 5.9x smaller, which a single
+   global machinery pool cannot produce.
+
+4. period = ON + OFF.  In the model this is gene-specific, spanning
+   [-X_v, +X_v] from mostly-off to mostly-on genes:
+   model 5/50/95%: -0.438 -0.063 +0.352 | measured +0.041 +- 0.017 -0.219 +- 0.015
+   both measured values sit inside the model's 5-95%% range, so the model
+   does not falsify either; what it cannot do is name a gene's period
+   exponent without that gene's promoter occupancy, which is not measured.
+
+caveat: the model's x responds to cell volume, the traces are binned by
+nuclear volume, so every absolute exponent above carries an unknown common
+factor; comparisons 1 and 2 are free of it.
