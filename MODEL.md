@@ -36,8 +36,6 @@
 
 记号有三条规则。第一，浓度与体积比一律带波浪号：体积比是 $\tilde V$，mRNA 浓度是 $\tilde m$，蛋白浓度是 $\tilde p$（代码里 `gdm.steady` 的参数是 `v_tilde`，返回键是 `m_tilde` 与 `p_tilde`）。第二，速率常数与指数带说明下标： $k_i$ 是染色质滴定指数， $k_{\mathrm{tx},i}$ 是转录速率常数， $\Omega_i$ 是 ON 速率常数， $\omega_i$ 是 mRNA 降解速率， $a_i$ 只留给体积指数。第三，统计量不与模型量共用字母：样本量是 $N$，p 值是 $p_{\mathrm{val}}$，方差分析的效应量是 $\vartheta^2$，通道相关是 $\rho_{AD}$，稀释与降解速率之比是 $\varrho$。
 
-公式里的逗号只有四种用法，都是省写，没有别的含义。第一种并列两条独立的陈述， $\alpha_V,\beta_V\in[0,1.5]$ 读作 $\alpha_V\in[0,1.5]$ 并且 $\beta_V\in[0,1.5]$，也就是两个参数各自落在同一个区间里。第二种是区间的两个端点， $[a,b]$ 读作「不小于 $a$ 且不大于 $b$」。第三种是下标里的两个标签， $k_{\mathrm{tx},i}$ 里 `tx` 标明这是转录速率、 $i$ 是基因编号， $R_{\mathrm{size},4N}$ 里 `size` 标明这是体积轴、 `4N` 标明这是四倍体， $\theta_{0,i}$ 里 `0` 标明这是参考态、 $i$ 是基因编号。第四种是函数的几个自变量，或者一个按顺序取值的数组， $\mathrm{corr}(ms,d)$ 是 $ms$ 与 $d$ 的相关系数， $(1,1,1)$ 是三个驱动按 `v_tilde`、 `s`、 `growth` 的顺序各取 1。
-
 状态与驱动
 
 | 记号 | 含义 | 取值 |
@@ -78,14 +76,14 @@ $V_0$ 是参考态体积，肝里取 775 fL， $P_0$ 是参考态倍性，取 1�
 | 记号 | 含义 | 抽样方式 |
 |---|---|---|
 | $\ln w_i$ | 启动子阈值 $\ln(w_i/E_0)$ | $\mu_{\ln w,\mathrm{cls}(i)}+\mathrm{sd\_lnw}\cdot\mathrm{grpmult}\cdot z_{0i}$ |
-| $\ln K_i$ | 核糖体亲和阈值 $\ln(K_i/R_0)$ | $\mathrm{sd\_lnk}\,(\rho_{wk}z_{0i}+\sqrt{1-\rho_{wk}^2}\,z_{1i})$ |
+| $\ln K_i$ | 核糖体亲和阈值 $\ln(K_i/R_0)$ | $\mathrm{sd\_lnk} (\rho_{wk}z_{0i}+\sqrt{1-\rho_{wk}^2} z_{1i})$ |
 | $\theta_i$ | 启动子占空比 | $x^n/(x^n+w_i^n)$ |
 | $\rho_i$ | 核糖体占据率 | $y/(y+K_i+S_i)$ |
-| $\mathrm{demand} _ i$ | 翻译需求份额，全基因组归一到 1 | $\propto\exp(\mathrm{sd\_lndemand}\,z _ {2i})$ |
-| $M_i$ | 核糖体需求 | $\psi\,\mathrm{demand}_i\,\mathrm{init} _ i\,s\theta_i/(\theta _ {0,i}\tilde V^{kd_i})$ |
-| $S_i$ | 自身 mRNA 的自隔离 | $\kappa\,\mathrm{demand}_i/\overline{\mathrm{demand}}$ |
-| $kd_i$ | mRNA 降解的体积弹性 | $\mathrm{kd\_mean}+\mathrm{kd\_sd}\,z_{3i}$ |
-| $kl_i$ | 蛋白降解的体积弹性 | $\mathrm{kl\_mean}+\mathrm{kl\_sd}(\rho_{kl,kd}z_{3i}+\sqrt{1-\rho_{kl,kd}^2}\,z_{4i})$ |
+| $\mathrm{demand} _ i$ | 翻译需求份额，全基因组归一到 1 | $\propto\exp(\mathrm{sd\_lndemand} z _ {2i})$ |
+| $M_i$ | 核糖体需求 | $\psi \mathrm{demand}_i \mathrm{init} _ i s\theta_i/(\theta _ {0,i}\tilde V^{kd_i})$ |
+| $S_i$ | 自身 mRNA 的自隔离 | $\kappa \mathrm{demand}_i/\overline{\mathrm{demand}}$ |
+| $kd_i$ | mRNA 降解的体积弹性 | $\mathrm{kd\_mean}+\mathrm{kd\_sd} z_{3i}$ |
+| $kl_i$ | 蛋白降解的体积弹性 | $\mathrm{kl\_mean}+\mathrm{kl\_sd}(\rho_{kl,kd}z_{3i}+\sqrt{1-\rho_{kl,kd}^2} z_{4i})$ |
 | $k_i$ | 染色质滴定指数 | $1+\mathrm{sd} _ k z _ {6i}$，只作用于 dna 类 |
 | $\xi_i$ | 起始速率的生长弹性 | $\mathrm{sd} _ \xi z _ {5i}$ |
 
@@ -127,9 +125,9 @@ $z_{0i}$ 到 $z_{6i}$ 是七个独立的标准正态抽。 $z_{0i}$ 同时进 $\
 | $X_s$ 机器池倍性指数 | $[\alpha_P+(\alpha_P-1)\Phi]/D_m$ |
 | $X_v$ 机器池体积指数 | $\alpha_V(1+\Phi)/D_m$ |
 | $X_g$ 机器池生长指数 | $\alpha_g(1+\Phi)/D_m$ |
-| $Y_s$ 核糖体池倍性指数 | $[\beta_P\,\mathrm{rhs}_r-\sum_j M_j\rho_j(1+(\eta+n(1-\theta_j))X_s)]/D_r$ |
-| $Y_v$ 核糖体池体积指数 | $[\beta_V\,\mathrm{rhs}_r-\sum_j M_j\rho_j((\eta+n(1-\theta_j))X_v-kd_j)]/D_r$ |
-| $Y_g$ 核糖体池生长指数 | $[\beta_g\,\mathrm{rhs}_r-\sum_j M_j\rho_j((\eta+n(1-\theta_j))X_g+\xi_j)]/D_r$ |
+| $Y_s$ 核糖体池倍性指数 | $[\beta_P \mathrm{rhs}_r-\sum_j M_j\rho_j(1+(\eta+n(1-\theta_j))X_s)]/D_r$ |
+| $Y_v$ 核糖体池体积指数 | $[\beta_V \mathrm{rhs}_r-\sum_j M_j\rho_j((\eta+n(1-\theta_j))X_v-kd_j)]/D_r$ |
+| $Y_g$ 核糖体池生长指数 | $[\beta_g \mathrm{rhs}_r-\sum_j M_j\rho_j((\eta+n(1-\theta_j))X_g+\xi_j)]/D_r$ |
 
 $X_s$、 $X_v$、 $X_g$ 分别是游离机器池 $x$ 对倍性、体积、生长通道的对数斜率， $Y_s$、 $Y_v$、 $Y_g$ 是游离核糖体池 $y$ 对同样三个驱动各自的对数斜率。 $D_m$ 与 $D_r$ 是两个池约束对自身求导时出来的分母，定义与推导见 1.7 节。 $\Phi$ 是机器池的结合与游离之比， $\eta$ 是起始速率对游离机器的弹性， $n$ 是启动子 Hill 系数， $M_j$ 与 $\rho_j$ 是基因 $j$ 的核糖体需求与占据率， $kd_j$ 与 $\xi_j$ 是基因 $j$ 的 mRNA 降解弹性与起始速率的生长弹性， $\sum_j$ 是对全部基因求和。
 
@@ -161,15 +159,15 @@ $\tilde p$ 是基因的蛋白浓度相对参考态的比， $\log_2$ 是以 2 �
 每个基因 $i$ 有两个状态变量，mRNA 量 $m_i$ 和蛋白量 $p_i$，单位都是分子数。细胞体积 $V$ 是给定驱动，肝里取 775、1677、1514、2887 fL，RPE-1 里取 1541 与 3342 fL。
 
 $$
-\frac{dm_i}{dt}=k_{\mathrm{tx},i}\,s(t)\,\theta_i(E)\left(\frac{E}{E_0}\right)^{\eta}-\omega_i(V)\,m_i
+\frac{dm_i}{dt}=k_{\mathrm{tx},i} s(t) \theta_i(E)\left(\frac{E}{E_0}\right)^{\eta}-\omega_i(V) m_i
 $$
 
 $$
-\frac{dp_i}{dt}=\lambda_i\,m_i\,\rho_i(R)-\Lambda_i(V)\,p_i
+\frac{dp_i}{dt}=\lambda_i m_i \rho_i(R)-\Lambda_i(V) p_i
 $$
 
 $$
-\frac{dV}{dt}=\mu(t)\,V
+\frac{dV}{dt}=\mu(t) V
 $$
 
 $t$ 是时间，单位是小时， $d/dt$ 是对时间求导，所以每个方程左边都是「每小时变化多少个分子」。 $m_i$ 是基因 $i$ 的 mRNA 分子数， $p_i$ 是它的蛋白分子数， $V$ 是细胞体积。 $s(t)$ 是倍性比在时刻 $t$ 的取值， $s(t)=P(t)/P_0$，稳态下它是一个常数，肝 2n 是 1、4n 是 2，写成 $t$ 的函数只是为了允许倍性随时间变。 $\mu(t)$ 同理，是体积生长速率在时刻 $t$ 的取值，肝里恒为 0，RPE-1 小系是 0.0365 每小时、大系是 0.0277 每小时。 $k_{\mathrm{tx},i}$ 是转录速率常数，单位是「每个开启的启动子、每份倍性、每小时产多少个转录本」。 $E$ 是游离转录机器池， $E_0$ 是它在参考态上的值， $E/E_0$ 是游离机器池相对参考态变了几倍， $\eta$ 是起始速率对游离机器的弹性。 $\theta_i(E)$ 是基因 $i$ 的启动子占空比，写成 $E$ 的函数是因为它由游离机器池决定，1.2 节给出这个函数。 $\omega_i(V)$ 是 mRNA 降解速率， $\lambda_i$ 是翻译速率， $\Lambda_i(V)$ 是蛋白降解速率。 $R$ 是游离核糖体池， $\rho_i(R)$ 是基因 $i$ 的核糖体占据率，它同样由游离核糖体池决定。
@@ -203,7 +201,7 @@ $P$ 是细胞的绝对倍性， $\theta_i$ 是基因 $i$ 的占空比， $\sum_i
 $k_{\mathrm{off},i}=q_i/E$ 有一个不依赖任何拟合的结构后果。开启与关闭速率的乘积是
 
 $$
-k_{\mathrm{on},i}\,k_{\mathrm{off},i}=(\Omega_iE)\cdot\frac{q_i}{E}=\Omega_iq_i
+k_{\mathrm{on},i} k_{\mathrm{off},i}=(\Omega_iE)\cdot\frac{q_i}{E}=\Omega_iq_i
 $$
 
 $\Omega_i$ 与 $q_i$ 是基因 $i$ 自己的两个速率常数， $E$ 在乘积里约掉，所以这个乘积与体积、倍性、生长通道都无关。
@@ -213,7 +211,7 @@ $\Omega_i$ 与 $q_i$ 是基因 $i$ 自己的两个速率常数， $E$ 在乘积�
 ### 1.3 翻译，有限核糖体池
 
 $$
-\rho_i=\frac{R}{R+K_i+S_i},\qquad S_i=\frac{\kappa\,\mathrm{demand}_i}{\overline{\mathrm{demand}}}
+\rho_i=\frac{R}{R+K_i+S_i},\qquad S_i=\frac{\kappa \mathrm{demand}_i}{\overline{\mathrm{demand}}}
 $$
 
 $\rho_i$ 是基因 $i$ 的核糖体占据率，也就是它的 mRNA 正在被翻译的比例。 $R$ 是游离核糖体池， $K_i$ 是这个基因的核糖体亲和阈值， $K_i=e^{\ln K_i}$， $S_i$ 是自身 mRNA 的自隔离项： $\kappa$ 是自隔离强度， $\mathrm{demand}_i$ 是基因 $i$ 的翻译需求份额， $\overline{\mathrm{demand}}$ 是全基因组的需求均值，所以 $S_i$ 与这个基因的需求成正比， $\kappa=0$ 时它为零。 $R$ 越大占据率越高， $K_i$ 与 $S_i$ 越大占据率越低。
@@ -227,7 +225,7 @@ $$
 $M_i$ 是基因 $i$ 的核糖体需求， $\rho_i$ 是它的占据率， $\sum_i M_i\rho_i$ 是全部 mRNA 占走的核糖体， $R_{\mathrm{tot}}$ 是核糖体总量，等式说的是游离的加上被占用的等于总量。 $\beta_V$、 $\beta_P$、 $\beta_g$ 是核糖体总量对体积、倍性、生长通道的三个弹性。
 
 $$
-M_i=\psi\,\mathrm{demand}_i\,\mathrm{init}_i\,\frac{s\,\theta_i}{\theta_{0,i}\,\tilde V^{kd_i}}
+M_i=\psi \mathrm{demand}_i \mathrm{init}_i \frac{s \theta_i}{\theta_{0,i} \tilde V^{kd_i}}
 $$
 
 $\psi$ 是核糖体总需求与池之比， $\mathrm{demand}_i$ 是基因 $i$ 的翻译需求份额， $\mathrm{init} _ i$ 是它的翻译起始速率， $s$ 是倍性比， $\theta_i$ 是它现在的占空比， $\theta _ {0,i}$ 是它在参考态上的占空比， $\tilde V$ 是体积比， $kd_i$ 是它的 mRNA 降解弹性。所以核糖体需求随倍性与占空比上升，随体积按降解弹性下降。
@@ -291,20 +289,20 @@ $\mathrm{Var}$ 是方差，其余记号同上。
 `dna` 标记的基因（组蛋白等）不参与任何池。
 
 $$
-\tilde p_i=\left(\frac{s}{\tilde V}\right)^{k_i}(s\,\tilde V)^{-\mathrm{dil}_c},\qquad k_i=1+\mathrm{sd}_k\,z_{6i}
+\tilde p_i=\left(\frac{s}{\tilde V}\right)^{k_i}(s \tilde V)^{-\mathrm{dil}_c},\qquad k_i=1+\mathrm{sd}_k z_{6i}
 $$
 
 $\tilde p_i$ 是染色质类基因 $i$ 的蛋白浓度相对参考态的比， $s$ 是倍性比， $\tilde V$ 是体积比， $k_i$ 是这个基因的染色质滴定指数， $\mathrm{sd} _ k$ 是滴定指数的离散， $z _ {6i}$ 是这个基因自己的一个标准正态抽，与降解弹性用的 $z_{3i}$ 无关， $\mathrm{dil}_c$ 是染色质类沿体积与倍性联合轴的稀释。
 
 $$
-p_i=\tilde p_i\,\tilde V=s^{k_i-\mathrm{dil}_c}\tilde V^{1-k_i-\mathrm{dil}_c}
+p_i=\tilde p_i \tilde V=s^{k_i-\mathrm{dil}_c}\tilde V^{1-k_i-\mathrm{dil}_c}
 $$
 
 $p_i$ 是这个基因的蛋白分子数相对参考态的比，等于浓度比乘体积比， $k_i$ 与 $\mathrm{dil}_c$ 同上。
 
 两个拟合参数 $\mathrm{sd}_k=0.163$ 和 $\mathrm{dil}_c=0.066$ 都在界内。结构后果有三条。
 
-- $a_i=-(k_i+\mathrm{dil}_c)$， $\gamma_i=k_i-\mathrm{dil}_c$，所以 $\delta_i=a_i+\gamma_i=-2\,\mathrm{dil}_c$ 是类常数，不带任何基因信息。
+- $a_i=-(k_i+\mathrm{dil}_c)$， $\gamma_i=k_i-\mathrm{dil}_c$，所以 $\delta_i=a_i+\gamma_i=-2 \mathrm{dil}_c$ 是类常数，不带任何基因信息。
 - $\mathrm{corr}(a,\gamma)=-1$， $\delta$ 的离散为 0，噪声无关。
 - 生长速率指数恒等于 0，因为生长速率比 $g$ 只进两个池而染色质类不进池。
 
@@ -319,7 +317,7 @@ $g$ 只进两个池的总量（ $\alpha_g$ 与 $\beta_g$）和每个基因自己
 $\kappa=0$ 时两个池约束可以闭式微分。机器池的分母是
 
 $$
-D_m=1+\chi\,s\,\langle\theta\rangle_x
+D_m=1+\chi s \langle\theta\rangle_x
 $$
 
 $D_m$ 是机器池约束对游离机器 $x$ 求导时出来的分母， $\chi$ 是参考态下每个机器单位的启动子数， $s$ 是倍性比， $\langle\theta\rangle_x$ 是按启动子数加权的占空比均值。 $D_m$ 越大，同样的机器总量变化引起的游离池变化越小。核糖体池没有这么干净的形式，它的分母是
@@ -333,18 +331,18 @@ $D_r$ 是核糖体池约束对游离核糖体 $y$ 求导时出来的分母， $y
 分子带负荷项，所以 $Y_s$、 $Y_v$、 $Y_g$ 三个核糖体池指数各自都要减掉一项
 
 $$
-Y_s=\frac{\beta_P\,\mathrm{rhs}_r-\sum_j M_j\rho_j\big(1+(\eta+n(1-\theta_j))X_s\big)}{D_r}
+Y_s=\frac{\beta_P \mathrm{rhs}_r-\sum_j M_j\rho_j\big(1+(\eta+n(1-\theta_j))X_s\big)}{D_r}
 $$
 
 $$
-Y_v=\frac{\beta_V\,\mathrm{rhs}_r-\sum_j M_j\rho_j\big((\eta+n(1-\theta_j))X_v-kd_j\big)}{D_r}
+Y_v=\frac{\beta_V \mathrm{rhs}_r-\sum_j M_j\rho_j\big((\eta+n(1-\theta_j))X_v-kd_j\big)}{D_r}
 $$
 
 $$
-Y_g=\frac{\beta_g\,\mathrm{rhs}_r-\sum_j M_j\rho_j\big((\eta+n(1-\theta_j))X_g+\xi_j\big)}{D_r}
+Y_g=\frac{\beta_g \mathrm{rhs}_r-\sum_j M_j\rho_j\big((\eta+n(1-\theta_j))X_g+\xi_j\big)}{D_r}
 $$
 
-$Y_s$、 $Y_v$、 $Y_g$ 是游离核糖体池对倍性、体积、生长通道的对数斜率。分子第一项 $\beta_P\,\mathrm{rhs}_r$、 $\beta_V\,\mathrm{rhs}_r$、 $\beta_g\,\mathrm{rhs}_r$ 是核糖体总量自己随那个驱动变多少，第二项是全部基因的核糖体需求随同一个驱动变多少，要从总量里减掉，因为被 mRNA 占走的核糖体不进游离池。 $X_s$、 $X_v$、 $X_g$ 是游离机器池对三个驱动的斜率， $\eta+n(1-\theta_j)$ 是基因 $j$ 的转录产率对游离机器的弹性， $kd_j$ 是它的 mRNA 降解弹性， $\xi_j$ 是它的起始速率对生长通道的弹性。
+$Y_s$、 $Y_v$、 $Y_g$ 是游离核糖体池对倍性、体积、生长通道的对数斜率。分子第一项 $\beta_P \mathrm{rhs}_r$、 $\beta_V \mathrm{rhs}_r$、 $\beta_g \mathrm{rhs}_r$ 是核糖体总量自己随那个驱动变多少，第二项是全部基因的核糖体需求随同一个驱动变多少，要从总量里减掉，因为被 mRNA 占走的核糖体不进游离池。 $X_s$、 $X_v$、 $X_g$ 是游离机器池对三个驱动的斜率， $\eta+n(1-\theta_j)$ 是基因 $j$ 的转录产率对游离机器的弹性， $kd_j$ 是它的 mRNA 降解弹性， $\xi_j$ 是它的起始速率对生长通道的弹性。
 
 机器池一侧没有负荷项，因为 $\theta_i$ 只通过 $x$ 依赖池。 $\delta_i$ 的符号由负荷 $\Phi$ 决定而不只是由 $\alpha_V+\alpha_P$ 决定，所以 $\delta_i$ 不是单侧的。
 
@@ -365,12 +363,12 @@ $k_\mu$ 是生长稀释速率对体积的弹性， $\mu_{\mathrm{large}}$ 与 $\
 这个值和实测 mRNA 体积斜率的整个离散 0.4049 一样大。生长细胞的浓度稳态是产率除以体积再除以总周转，所以这一项不是可选的
 
 $$
-slope_i=\cdots-f_i\,kd_i-(1-f_i)\,k_\mu,\qquad f_i=\frac{\omega_i}{\omega_i+\mu}
+slope_i=\cdots-f_i kd_i-(1-f_i) k_\mu,\qquad f_i=\frac{\omega_i}{\omega_i+\mu}
 $$
 
 $slope_i$ 是基因 $i$ 的浓度对体积的对数斜率， $\cdots$ 是不带稀释时的那几项。 $f_i$ 是降解分数，也就是降解在总周转里占的份额， $\omega_i$ 是这个基因的 mRNA 降解速率， $\mu$ 是体积生长速率， $kd_i$ 是 mRNA 降解弹性， $k_\mu$ 是生长稀释速率对体积的弹性。总周转等于降解加稀释，所以降解那一项按 $f_i$ 计，稀释那一项按 $1-f_i$ 计。
 
-$f_i$ 是降解分数。`gdm.steady` 带着这一项（`varrho_m` 与 `varrho_p` 是 mRNA 与蛋白的稀释与降解速率之比 $\varrho$，默认都是 0， $\mathrm{turn}_m=(\tilde V^{kd}+\mathrm{growth}\,\varrho)/(1+\varrho)$ 与 $\mathrm{turn}_p=(\tilde V^{kl}+\mathrm{growth}\,\varrho)/(1+\varrho)$ 在参考条件下恒等于 1），`dilution.py` 用实测半衰期把它算出来。
+$f_i$ 是降解分数。`gdm.steady` 带着这一项（`varrho_m` 与 `varrho_p` 是 mRNA 与蛋白的稀释与降解速率之比 $\varrho$，默认都是 0， $\mathrm{turn}_m=(\tilde V^{kd}+\mathrm{growth} \varrho)/(1+\varrho)$ 与 $\mathrm{turn}_p=(\tilde V^{kl}+\mathrm{growth} \varrho)/(1+\varrho)$ 在参考条件下恒等于 1），`dilution.py` 用实测半衰期把它算出来。
 
 实测一侧。mRNA N 2536 个，可测 2526 个，中位 $T_{50}$ 4.75 h，降解分数中位 0.750、均值 0.719，中位 $\varrho=\mu/\omega$ 是 0.333，总周转弹性均值 −0.1799、sd 0.3672。蛋白 N 2018 个，可测 666 个，中位 $T_{50}$ 21.29 h，降解分数中位 0.000、均值 0.075，中位 $\varrho$ 是 4.740，总周转弹性均值 −0.0907、sd 0.2359。蛋白的中位半衰期就是倍增时间，所以它的降解速率测不出来，只能算纯稀释。模型带的是降解弹性而不是总周转弹性，这是它和实测之间唯一口径上的差别。
 
@@ -413,7 +411,7 @@ $f_i$ 是降解分数。`gdm.steady` 带着这一项（`varrho_m` 与 `varrho_p`
 | 成分 | 来源 | 值 |
 |---|---|---|
 | $\nu$ 逐对比误差 | 四个发表对比必须闭合的循环 $C_4=C_3+C_2-C_1$，闭合余量纯误差。3165 个基因可测 | 0.0665 |
-| $\tau$ 逐群体均值误差 | 由 $\mathrm{cov}(C_1,C_3)=\ell_1\mathcal K+\tau^2$ 与 $\mathrm{cov}(C_2,C_3)=\ell_2\mathcal K-\tau^2$ 的和与差解出 $\tau$ 和 $\mathcal K$，其中 $\mathcal K=0.966\,\mathrm{var}(a)+\mathrm{cov}(a,b)$，从不碰交互项 | 见下表 |
+| $\tau$ 逐群体均值误差 | 由 $\mathrm{cov}(C_1,C_3)=\ell_1\mathcal K+\tau^2$ 与 $\mathrm{cov}(C_2,C_3)=\ell_2\mathcal K-\tau^2$ 的和与差解出 $\tau$ 和 $\mathcal K$，其中 $\mathcal K=0.966 \mathrm{var}(a)+\mathrm{cov}(a,b)$，从不碰交互项 | 见下表 |
 
 蛋白分两档质量。
 
@@ -430,7 +428,7 @@ $\tau$ 差 2.7 倍。 $\tau$ 和 $\nu$ 按组与档的单元给出，在对数�
 
 ### 2.4 参数边界是模型的一部分
 
-`fit.py` 里 `THETA_BOUNDS` 的 23 项不是正则化，而是物理边界， $\eta\in[0,3]$， $\alpha_V,\beta_V\in[0,1.5]$， $\alpha_P,\beta_P\in[-0.5,0.5]$， $\mu_{\ln w}\in[-3,3]$， $\kappa\in[10^{-8},1]$， $\mathrm{sd} _ k\in[0,0.6]$， $\mathrm{dil} _ c\in[0,0.4]$， $\mathrm{kd\_sd}\in[0,0.35]$， $\mathrm{kl\_sd}\in[0,0.5]$， $\lvert\rho _ {kl,kd}\rvert\le\tanh 2.5$。这里的逗号是并列两条陈述， $\alpha_V,\beta_V\in[0,1.5]$ 读作两个参数各自落在 0 到 1.5 之间， $\alpha_P,\beta_P\in[-0.5,0.5]$ 同理， $\lvert\rho _ {kl,kd}\rvert\le\tanh 2.5$ 里的 $\tanh$ 是双曲正切，它把无界的拟合值压进 $-1$ 到 1 之间。旧的无界拟合会把 $\mathrm{sd\_lnk}$ 送到 14，让核糖体占据率双峰化（41% 的基因 $\rho>0.9$，46% 的基因 $\rho<0.1$），那是无约束方向而不是生物学。
+`fit.py` 里 `THETA_BOUNDS` 的 23 项不是正则化，而是物理边界， $\eta\in[0,3]$， $\alpha_V,\beta_V\in[0,1.5]$， $\alpha_P,\beta_P\in[-0.5,0.5]$， $\mu_{\ln w}\in[-3,3]$， $\kappa\in[10^{-8},1]$， $\mathrm{sd} _ k\in[0,0.6]$， $\mathrm{dil} _ c\in[0,0.4]$， $\mathrm{kd\_sd}\in[0,0.35]$， $\mathrm{kl\_sd}\in[0,0.5]$， $\lvert\rho _ {kl,kd}\rvert\le\tanh 2.5$。这里 $\tanh$ 是双曲正切，它把无界的拟合值压进 $-1$ 到 1 之间。旧的无界拟合会把 $\mathrm{sd\_lnk}$ 送到 14，让核糖体占据率双峰化（41% 的基因 $\rho>0.9$，46% 的基因 $\rho<0.1$），那是无约束方向而不是生物学。
 
 ## 3. 肝单独拟合
 
@@ -801,12 +799,12 @@ mRNA 到蛋白体积斜率的传递，是把蛋白斜率对 mRNA 斜率回归，
 把蛋白体积斜率写成 mRNA 体积斜率加上核糖体通道， $a_i=mslope_i+d_i$，这是恒等式，不依赖模型，于是
 
 $$
-\mathrm{sd}(a)^2=\mathrm{sd}(ms)^2+\mathrm{sd}(d)^2+2r\,\mathrm{sd}(ms)\,\mathrm{sd}(d)\ \ge\ \mathrm{sd}(ms)^2(1-r^2),\qquad r=\mathrm{corr}(ms,d)
+\mathrm{sd}(a)^2=\mathrm{sd}(ms)^2+\mathrm{sd}(d)^2+2r \mathrm{sd}(ms) \mathrm{sd}(d)\ \ge\ \mathrm{sd}(ms)^2(1-r^2),\qquad r=\mathrm{corr}(ms,d)
 $$
 
-$a$ 是蛋白体积指数， $ms$ 是同一个基因的 mRNA 体积斜率， $d=a-ms$ 是核糖体通道， $\mathrm{sd}$ 是标准差， $\mathrm{corr}$ 是相关系数， $r=\mathrm{corr}(ms,d)$ 是这两个量的相关系数，括号里的逗号是函数的两个自变量。这个不等式说：给定 mRNA 斜率的离散，蛋白斜率的离散最小也要有 $\mathrm{sd}(ms)\sqrt{1-r^2}$，两个通道的相关越接近 $-1$ 这个下限越低。
+$a$ 是蛋白体积指数， $ms$ 是同一个基因的 mRNA 体积斜率， $d=a-ms$ 是核糖体通道， $\mathrm{sd}$ 是标准差， $\mathrm{corr}$ 是相关系数， $r=\mathrm{corr}(ms,d)$ 是这两个量的相关系数。这个不等式说：给定 mRNA 斜率的离散，蛋白斜率的离散最小也要有 $\mathrm{sd}(ms)\sqrt{1-r^2}$，两个通道的相关越接近 $-1$ 这个下限越低。
 
-等号在 $\mathrm{sd}(d)=-r\,\mathrm{sd}(ms)$ 处取到。匹配集实测 $\mathrm{sd}(ms)=0.3262$、 $\mathrm{sd}(a)=0.2067$，要求 $|r|\ge 0.774$（全集要求 0.828）。肝最优解的 $r=-0.679$，还没进这个界，所以它能达到的最小蛋白离散比实测宽。联合解把 $r$ 拉到 $-0.787$，进界。可调的是相关性（肝通过 $\mathrm{corr}(\delta,\gamma)=0.474$ 把它钉住），不是核糖体弹性，后者有界但除此之外自由。单元测试 `test_damping_is_a_constraint_on_a_correlation_not_on_an_elasticity` 断言这个界。
+等号在 $\mathrm{sd}(d)=-r \mathrm{sd}(ms)$ 处取到。匹配集实测 $\mathrm{sd}(ms)=0.3262$、 $\mathrm{sd}(a)=0.2067$，要求 $|r|\ge 0.774$（全集要求 0.828）。肝最优解的 $r=-0.679$，还没进这个界，所以它能达到的最小蛋白离散比实测宽。联合解把 $r$ 拉到 $-0.787$，进界。可调的是相关性（肝通过 $\mathrm{corr}(\delta,\gamma)=0.474$ 把它钉住），不是核糖体弹性，后者有界但除此之外自由。单元测试 `test_damping_is_a_constraint_on_a_correlation_not_on_an_elasticity` 断言这个界。
 
 `damping_analysis.py` 的通道分解给出联合解的 $\sigma_1=\mathrm{sd}(A)=0.4403$、 $\sigma_2=\mathrm{sd}(D)=0.2379$、 $\rho_{AD}=-0.7874$、比值 0.5404，数据要求 0.3704、0.2165、 $-0.8260$、0.5845。核糖体通道的宽度只差 8%，机器通道宽 19%，相关性差 0.039。肝解对应 0.3735、0.1657、 $-0.6789$、0.4437，核糖体通道要再宽 1.36 倍才够。
 
@@ -950,7 +948,7 @@ ON 与 OFF 在模型里大小相等符号相反，都等于 $X_v$。RAB7A 的比
 
 ### 7.2 杠杆是核糖体通道的宽度与相关性，η 在爆发带里自由
 
-蛋白与 mRNA 浓度只差一个核糖体占据率和蛋白周转指数 $\tilde p=\tilde m\,\rho\,\tilde V^{-kl}$，所以阻尼的核糖体通道就是占据率的体积斜率。
+蛋白与 mRNA 浓度只差一个核糖体占据率和蛋白周转指数 $\tilde p=\tilde m \rho \tilde V^{-kl}$，所以阻尼的核糖体通道就是占据率的体积斜率。
 
 $$
 d_i=a_i-mslope_i=\frac{d\log_2\rho_i}{d\log_2 V}-kl
@@ -961,10 +959,10 @@ $d_i$ 是基因 $i$ 的核糖体通道， $a_i$ 是它的蛋白体积指数， $
 $a=ms+d$ 是恒等式，于是
 
 $$
-\mathrm{sd}(a)^2=\mathrm{sd}(ms)^2+\mathrm{sd}(d)^2+2r\,\mathrm{sd}(ms)\,\mathrm{sd}(d)\ \ge\ \mathrm{sd}(ms)^2(1-r^2),\qquad r=\mathrm{corr}(ms,d)
+\mathrm{sd}(a)^2=\mathrm{sd}(ms)^2+\mathrm{sd}(d)^2+2r \mathrm{sd}(ms) \mathrm{sd}(d)\ \ge\ \mathrm{sd}(ms)^2(1-r^2),\qquad r=\mathrm{corr}(ms,d)
 $$
 
-记号与 4.2 节同一个式子： $a$ 是蛋白体积指数， $ms$ 是 mRNA 体积斜率， $d$ 是核糖体通道， $\mathrm{sd}$ 是标准差， $r$ 是 $ms$ 与 $d$ 的相关系数，括号里的逗号是函数的两个自变量。
+记号与 4.2 节同一个式子： $a$ 是蛋白体积指数， $ms$ 是 mRNA 体积斜率， $d$ 是核糖体通道， $\mathrm{sd}$ 是标准差， $r$ 是 $ms$ 与 $d$ 的相关系数。
 
 实测 $\mathrm{sd}_p/\mathrm{sd}_m=0.634$ 要求 $|r|\ge 0.774$，肝最优解的 $r=-0.679$ 已经比旧版的 $+0.22$ 近得多但还没进界（单元测试 `test_damping_is_a_constraint_on_a_correlation_not_on_an_elasticity`）。
 
@@ -1086,7 +1084,7 @@ $mslope_i$ 是基因 $i$ 的 mRNA 体积斜率， $X_v$ 是游离机器池对体
 模型自己的无噪声 2n 到 4n 映射不需要阈值。它在每个类内部都是一条直线，类内相关都在 0.94 以上，因为倍性变化推动两个池的量是类级别的。
 
 $$
-c_2=s_g\,c_1+b_g
+c_2=s_g c_1+b_g
 $$
 
 $c_1$ 是 2n 轴上的体积对比，也就是大 2n 群体与小 2n 群体的 $\log_2$ 浓度之差， $c_2$ 是 4n 轴上的体积对比，也就是大 4n 群体与小 4n 群体的 $\log_2$ 浓度之差。 $s_g$ 与 $b_g$ 是模型给出的这个类的传递直线的斜率与截距，下标 $g$ 是基因所属的类（histone、ribosome、mitoribosome、mitochondrion、other 五个之一），不是 1.0 节的生长通道 $g$。
@@ -1094,7 +1092,7 @@ $c_1$ 是 2n 轴上的体积对比，也就是大 2n 群体与小 2n 群体的 $
 逐基因唯一的未知量是这个基因自己的无噪声 $c_1$，而它有正常的后验均值
 
 $$
-\hat c_{1,i}=\mu_g+\frac{\sigma_g^2}{\sigma_g^2+2\tau_i^2+\nu_i^2}\,(c_{1,i}^{\mathrm{obs}}-\mu_g)
+\hat c_{1,i}=\mu_g+\frac{\sigma_g^2}{\sigma_g^2+2\tau_i^2+\nu_i^2} (c_{1,i}^{\mathrm{obs}}-\mu_g)
 $$
 
 $\hat c_{1,i}$ 是基因 $i$ 的无噪声 2n 体积对比的后验均值， $c_{1,i}^{\mathrm{obs}}$ 是它实测的 2n 体积对比， $\mu_g$ 与 $\sigma_g$ 是模型抽出来的这个类的先验均值与先验标准差， $\tau_i$ 是这个基因所在细胞群体的均值误差， $\nu_i$ 是单次对比的误差， $2\tau_i^2+\nu_i^2$ 是这个基因自己的 2n 体积对比测量方差。分数那一项是收缩系数：测量方差越大，实测值被拉回类先验越多。
@@ -1138,14 +1136,14 @@ $\hat c_{1,i}$ 是基因 $i$ 的无噪声 2n 体积对比的后验均值， $c_{
 积分稳态与闭式解的对比用了六个条件， `gdm.steady` 的三个驱动（代码键 `v_tilde`、`s`、`growth`）分别是 (1,1,1)、(2.169,1,1)、(0.58,1,1)、(1.5,2,1)、(1.5,1,1.6)、(1.5,1,0.6)，去掉每基因常数后最大偏差 3.92e-06。两者不能逐基因绝对一致，因为 `gdm.steady` 不带逐基因产率，它的 $\tilde p_i$ 相对基因自己的参考态，而积分器带分子数。两者之间的常数是
 
 $$
-\frac{\psi\,\mathrm{demand}_i}{\Lambda_0\,\theta_{0,i}}
+\frac{\psi \mathrm{demand}_i}{\Lambda_0 \theta_{0,i}}
 $$
 
 $\psi$ 是核糖体总需求与池之比， $\mathrm{demand} _ i$ 是基因 $i$ 的翻译需求份额， $\Lambda_0$ 是参考态上的蛋白降解速率， $\theta _ {0,i}$ 是这个基因在参考态上的占空比。这个常数就是把 `gdm.steady` 的浓度比换算成积分器的分子数时要乘的那个逐基因因子。
 
 在 4667 个自由基因上它的 $\log_2$ 均值是 −3.49，sd 2.14。染色质类没有这个常数，最大 3.2e-16。
 
-弛豫半衰期在 $\tilde V=2.169$、单池 2 倍扰动下检验，期望是 $T_{50,i}\,\tilde V^{-kd_i}$， $T_{50}$ 从实测 RPE-1 分布抽（log sd 0.406 mRNA，0.300 蛋白）。
+弛豫半衰期在 $\tilde V=2.169$、单池 2 倍扰动下检验，期望是 $T_{50,i} \tilde V^{-kd_i}$， $T_{50}$ 从实测 RPE-1 分布抽（log sd 0.406 mRNA，0.300 蛋白）。
 
 | 池 | 中位 $T_{50}$ | 期望 | 比值 | 比值 5 到 95% |
 |---|---|---|---|---|
