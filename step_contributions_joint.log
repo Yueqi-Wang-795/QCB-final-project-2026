@@ -1,0 +1,66 @@
+/opt/mamba/lib/python3.12/site-packages/numpy/lib/_function_base_impl.py:3065: RuntimeWarning: invalid value encountered in divide
+  c /= stddev[:, None]
+P/V exponent k = sum over steps, no-intercept regression on log2(P/V)
+class            k data  k model   dosage  transcr   transl  mRNAdeg  protdeg
+histone          +1.095   +1.115   -0.392   +0.000   +0.000   +0.000   +0.000
+ribosome         +0.239   +0.155   -0.422   -1.502   +0.781   -0.166   +0.043
+mitoribosome     +0.029   +0.024   -0.422   -1.700   +0.851   -0.170   +0.043
+mitochondrion    -0.073   -0.109   -0.422   -1.882   +0.903   -0.172   +0.043
+other            +0.005   +0.029   -0.422   -1.673   +0.827   -0.168   +0.043
+  dilution adds +1.422 to every non-chromatin gene and is not shown
+
+spread of k inside each class, data against model
+class           sd data sd model   sd obs   sd dos sd transcr sd transl sd mRNAdeg
+histone           0.271    0.156    0.223    0.066    0.000    0.000    0.000
+ribosome          0.237    0.223    0.252    0.000    0.218    0.184    0.227
+mitoribosome      0.214    0.184    0.262    0.000    0.055    0.142    0.234
+mitochondrion     0.329    0.265    0.348    0.000    0.320    0.211    0.233
+other             0.403    0.313    0.382    0.000    0.411    0.235    0.233
+
+share of the variance of k carried by each step, model
+class            dosage  transcr   transl  mRNAdeg  protdeg    dilut r(tr,tl)
+histone          -0.422    0.000    0.000    0.000    0.000    1.422      nan
+ribosome          0.000    0.427   -0.146    0.719   -0.000    0.000   -0.643
+mitoribosome      0.000   -0.007   -0.052    1.059   -0.000   -0.000   -0.412
+mitochondrion    -0.000    0.805   -0.303    0.498   -0.000    0.000   -0.685
+other             0.000    0.984   -0.354    0.370   -0.000    0.000   -0.749
+  the shares sum to one by construction, a negative share means the
+  step is anti-correlated with the rest
+
+liver one-way variance analysis of k on the five classes
+  data  F 48.7  p 3.21e-40  eta2 0.0400  n 4683  grand mean +0.007  sd 0.397
+  model eta2 0.0666 noise free, 0.0460 with the measurement noise, grand sd 0.382
+  eta2 of a_size 0.044, of b_ploidy 0.035
+
+RPE-1 step partition, model against data
+  mRNA degradation in the mRNA volume slope
+    model share 0.121  sd(kd) 0.164  sd(m) 0.469  slope of m on kd -0.991
+    data  share 0.272  deconvolved 0.314  n 2421  sd(kd) 0.528  sd(m) 0.404  sd(m) true 0.376
+    data slope of m on kd -0.159  corr -0.208  p 4.71e-25  cov -0.0444 +- 0.0043
+    the model predicts cov -0.0268 and, through the 0.084 reliability of
+    the measured kd, a measured slope of -0.096
+    the data imply sd(kd) 0.211 if the model's structure holds, against
+    the 0.164 prior the model uses
+  protein degradation in the protein volume slope
+    model share 0.000  sd(kl) 0.000
+    data  share 0.435  deconvolved 0.447  n 76  sd(kl) 0.756  sd(a) 0.461  sd(a) true 0.455
+    data slope of a on kl -0.162  corr -0.265  p 0.021  reliability 0.460
+    the data imply sd(kl) 0.304, the half-life deconvolution gives 0.428
+  translation channel, protein slope minus mRNA slope
+    model sd 0.239   data sd 0.224
+    matched mRNA slope sd, model 0.469, data 0.358
+    matched protein slope sd, data 0.221
+
+the model's own step ordering on the RPE-1 volume range
+  mRNA volume slope, mean +0.943, sd 0.469
+    dosage         mean +0.000  share of variance 0.000
+    transcription  mean +1.824  share of variance 0.879
+    mrna_deg       mean +0.119  share of variance 0.121
+    dilution       mean -1.000  share of variance 0.000
+  protein volume slope, mean +0.001, sd 0.308
+    dosage         mean +0.000  share of variance 0.000
+    transcription  mean +1.824  share of variance 1.171
+    translation    mean -0.912  share of variance -0.358
+    mrna_deg       mean +0.119  share of variance 0.187
+    prot_deg       mean -0.030  share of variance 0.000
+    dilution       mean -1.000  share of variance 0.000

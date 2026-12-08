@@ -1,0 +1,9 @@
+start: liver loss 5.5429
+start: contrast means data {'c1_mean': -0.029, 'c2_mean': -0.0, 'c3_mean': 0.0212}
+start: contrast means model {'c1_mean': 0.003, 'c2_mean': -0.094, 'c3_mean': 0.0603}
+start: mean penalties 28.4726
+polished total 16.1982  passes 17.95 17.35 16.44 16.20  (644 s)
+end:   liver loss 11.2061
+end:   contrast means model {'c1_mean': -0.0102, 'c2_mean': -0.0381, 'c3_mean': 0.0349}
+end:   mean penalties 4.9920
+end:   damping slope 0.5834 corr 0.9346 sd_u 0.4940 sd_c 0.3084

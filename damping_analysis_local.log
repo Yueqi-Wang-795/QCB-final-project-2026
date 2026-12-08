@@ -39,26 +39,26 @@ all          4683     -
    subtraction value 0.1108 from the Spearman-Brown value 0.1257.
    corr(kd, kl): raw +0.092 over n=72, but the mRNA elasticity's
    reliability in that subset is -0.085, so the correlation is not measurable
-   the model carries kd_sd 0.1201 (fitted, layout 7; prior 0.111) and
+   the model carries kd_sd 0.1700 (fitted, layout 7; prior 0.111) and
    kl_sd 0.000 (fixed at zero)
 ==============================================================================
 4. MODEL CHANNELS AT THE FITTED OPTIMUM
    4667 free genes, 16 chromatin genes excluded
-   machinery channel sigma_1 = sd(A) = 0.2547   (A = slope_u + kd)
-   ribosome  channel sigma_2 = sd(D) = 0.0695   (D = slope_c - slope_u)
-   corr(A, D) +0.2409   ratio sigma_2/sigma_1 = 0.2729   free pool x 0.7886 y 0.1778
-   model damping 1.054  corr 0.975  sd_u 0.281  sd_c 0.304
+   machinery channel sigma_1 = sd(A) = 0.3735   (A = slope_u + kd)
+   ribosome  channel sigma_2 = sd(D) = 0.1657   (D = slope_c - slope_u)
+   corr(A, D) -0.6789   ratio sigma_2/sigma_1 = 0.4437   free pool x 0.2004 y 0.1451
+   model damping 0.694  corr 0.934  sd_u 0.409  sd_c 0.304
 ==============================================================================
 5. WHAT THE DATA REQUIRE
-   sigma_1 0.3867  sigma_2 0.1858  rho -0.9217  ratio 0.4806
-   the model has sigma_1 0.2547 sigma_2 0.0695 rho +0.2409 ratio 0.2729
-   the ribosome channel has to change by a factor 1.76 in relative terms
-   and the channel correlation has to move from +0.241 to -0.922
+   sigma_1 0.3675  sigma_2 0.2214  rho -0.8140  ratio 0.6025
+   the model has sigma_1 0.3735 sigma_2 0.1657 rho -0.6789 ratio 0.4437
+   the ribosome channel has to change by a factor 1.36 in relative terms
+   and the channel correlation has to move from -0.679 to -0.814
 ==============================================================================
 6. THE LIVER SETS A CEILING THE MODEL CANNOT CROSS
    the liver 2n volume ratio is 2.164 (log2 1.114) and the RPE-1 ratio is
    2.169 (log2 1.117), so the two ask for the same size response.
    Measured protein size spread: liver 0.3219 (all tiers), RPE-1 0.2271 -
    a factor 1.42.  The model's own prediction at the two ratios is
-   0.3034 and 0.3035, so the gap is a property of the data, not of the
+   0.3036 and 0.3038, so the gap is a property of the data, not of the
    model's operating point, and no parameter choice can close it.

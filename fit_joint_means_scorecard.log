@@ -1,0 +1,109 @@
+==============================================================================
+FITTED (35 aggregate statistics, 21 parameters)
+statistic                          data      model        z
+gamma_mean                       0.0489     0.0410    -0.39
+gamma_sd                         0.4176     0.4114    -0.31
+delta_mean                       0.0295     0.0195    -0.50
+delta_sd                         0.2449     0.2486     0.19
+corr_delta_gamma                 0.4739     0.5391     1.63
+histone.gamma_mean               0.8862     0.9167     0.61
+histone.delta_mean              -0.1469    -0.1473    -0.01
+histone.gamma_sd                 0.2547     0.2652     0.35
+ribosome.gamma_mean              0.2347     0.2020    -0.65
+ribosome.delta_mean             -0.0027     0.0606     1.27
+ribosome.gamma_sd                0.2226     0.2214    -0.04
+mitoribosome.gamma_mean          0.0542     0.0457    -0.17
+mitoribosome.delta_mean          0.0176     0.0178     0.00
+mitoribosome.gamma_sd            0.1852     0.2295     1.48
+mitochondrion.gamma_mean        -0.1025    -0.1085    -0.12
+mitochondrion.delta_mean        -0.0205    -0.0147     0.12
+mitochondrion.gamma_sd           0.3691     0.3717     0.09
+other.gamma_mean                 0.0595     0.0521    -0.15
+other.delta_mean                 0.0383     0.0235    -0.30
+other.gamma_sd                   0.4237     0.4155    -0.27
+==============================================================================
+PREDICTED (never used in the fit)
+gamma_kurt                       6.6884     4.3872
+delta_kurt                      11.4711     9.2918
+gamma_neg                        0.4495     0.4667
+delta_pos                        0.5985     0.5484
+corr_a_b                        -0.8135    -0.7982
+a_mean                          -0.0193    -0.0215
+a_sd                             0.3707     0.3474
+r2_full_median                   0.9163     0.9073
+r2_genome_median                 0.4600     0.3553
+r2_size_median                   0.3415     0.2568
+genome_wins                      0.5618     0.5512
+slope_b_on_minus_a               0.9164     0.9450
+i_sd                             0.3373     0.3483
+corr_c1_c2                       0.6403     0.5135
+corr_c1_c3                       0.2029     0.2844
+corr_c2_c3                      -0.2821    -0.2511
+resid_rms_median                 0.0430     0.0488
+interaction tail shape (quartiles of |interaction| itself - a shape
+check only: the residual space is one-dimensional and is the interaction)
+  best   i_sd data 0.035 model 0.042 | ratio data 0.845 model 0.827 | corr data 0.992 model 0.989
+  q2     i_sd data 0.099 model 0.117 | ratio data 0.895 model 0.782 | corr data 0.947 model 0.919
+  q3     i_sd data 0.197 model 0.223 | ratio data 0.972 model 0.714 | corr data 0.849 model 0.761
+  worst  i_sd data 0.636 model 0.645 | ratio data 1.082 model 0.819 | corr data 0.392 model 0.099
+gamma quantiles  data [-1.105, -0.589, -0.175, 0.042, 0.279, 0.692, 1.25]
+                 model [-0.872, -0.574, -0.25, 0.037, 0.314, 0.705, 1.031]
+delta quantiles  data [-0.703, -0.352, -0.068, 0.038, 0.137, 0.372, 0.729]
+                 model [-0.627, -0.367, -0.119, 0.025, 0.161, 0.388, 0.646]
+group sd of delta (held out)
+  histone        delta sd data 0.180 model 0.177
+  ribosome       delta sd data 0.166 model 0.180
+  mitoribosome   delta sd data 0.200 model 0.205
+  mitochondrion  delta sd data 0.255 model 0.255
+  other          delta sd data 0.245 model 0.250
+chromatin class: a spread is a prediction, only the gamma spread is fitted
+  histone        a mean data -1.033 model -1.064 | a sd data 0.239 model 0.231
+==============================================================================
+SIZE-RESPONSE AMPLIFICATION BY PLOIDY (distributional, no calibration)
+  4n/2n spread ratio per unit log2 volume: data 1.328  model 1.049
+  sd of the size contrast: data c1 0.4264 c2 0.4252 | model c1 0.4338 c2 0.3417
+  the mechanism reproduces the amplification without any per-gene fit;
+  what it cannot do is assign a threshold to an individual gene
+==============================================================================
+CROSS-AXIS OUT-OF-SAMPLE (calibrate on 2n, predict 4n)
+  maximum likelihood calibration
+    rmse_model       0.814925164540718
+    rmse_genome      0.33811989521531044
+    r_model          0.6006464005505286
+    r_genome         0.6402896342267453
+    sd_obs           0.4251538567509402
+    sd_model         0.7614920221350905
+    sd_genome        0.35653790715136324
+    rmse_2n_fit      0.2050547756151551
+    share_calibrated 0.7928005142489822
+    share_clamped    0.233983286908078
+    promoter_range   1.8125197287185983
+    promoter_mean    1.2086053609666407
+  posterior mode calibration
+    rmse_model       0.7569340335177284
+    rmse_genome      0.33811989521531044
+    r_model          0.2034584587046965
+    r_genome         0.6402896342267453
+    sd_obs           0.4251538567509402
+    sd_model         0.3342919594206796
+    sd_genome        0.35653790715136324
+    rmse_2n_fit      0.46029201449687374
+    share_calibrated 0.10777801585601028
+    share_clamped    0.02549817870152132
+    promoter_range   1.5217483839718358
+    promoter_mean    1.3568990651157973
+  class transfer function, no per-gene parameter
+    rmse_model       0.3375192791383792
+    rmse_genome      0.33811989521531044
+    r_model          0.6688608175452216
+    r_genome         0.6402896342267451
+    sd_obs           0.4251538567509402
+    sd_model         0.17597610850509707
+    sd_genome        0.3565379071513633
+    bias_model       -0.047999214110347944
+    bias_genome      -0.024267653293581666
+    histone        slope   0.8362 icpt  -0.0000 prior  -1.1495 +- 0.1747 shrink 0.6614
+    ribosome       slope   0.6722 icpt  -0.0052 prior  -0.1402 +- 0.2226 shrink 0.8230
+    mitoribosome   slope   0.8539 icpt  -0.0054 prior  -0.0106 +- 0.1411 shrink 0.4221
+    mitochondrion  slope   0.5823 icpt  -0.0180 prior   0.1114 +- 0.2848 shrink 0.6291
+    other          slope   0.6125 icpt  -0.0347 prior  -0.0305 +- 0.3450 shrink 0.7000

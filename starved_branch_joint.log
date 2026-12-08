@@ -1,0 +1,4 @@
+unguarded from delivered total 5.5452 liver 5.5396 eta 0.9967 psi 7.3255 sd_lnk 1.1336 slope 0.5854 mid 0.665 empty 0.335 sat 0.000
+unguarded from starved   total 6.3214 liver 6.3213 eta 0.7273 psi 49.5370 sd_lnk 2.9358 slope 0.5838 mid 0.128 empty 0.872 sat 0.000
+delivered             total 5.5481 liver 5.5429 eta 0.9972 psi 7.3248 sd_lnk 1.1336 slope 0.5854
+wrote starved_branch.json

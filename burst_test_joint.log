@@ -4,9 +4,9 @@ gene     ON               OFF              burst            amp
 RAB7A    +0.568 +- 0.025  -0.508 +- 0.035  +1.065 +- 0.021  +0.497 +- 0.023 
 RHOA     +0.097 +- 0.053  -0.364 +- 0.046  +0.191 +- 0.070  +0.094 +- 0.018 
 
-model, per unit CELL volume (eta = 0.814, from the fit, never the burst data)
-median    +0.710  -0.710  +1.287  +0.578   +0.000   +0.210
-  per-gene period exponent, 5/50/95%: -0.600 +0.376 +0.697
+model, per unit CELL volume (eta = 0.997, from the fit, never the burst data)
+median    +0.842  -0.842  +1.681  +0.840   +0.000   -0.073
+  per-gene period exponent, 5/50/95%: -0.704 -0.117 +0.584
 
 1. ON*OFF is size-independent: a structural consequence of k_off = q_i/E
    RAB7A  ON*OFF +0.060 +- 0.043  (z = +1.40)  | model +0.000, identically zero
@@ -26,20 +26,20 @@ median    +0.710  -0.710  +1.287  +0.578   +0.000   +0.210
    RHOA   rep1 1.091  rep2 0.862  -> mean 0.976, between-replicate sd 0.162
    RAB7A's three replicates agree to 0.038, tighter than the 0.089 delta
    error, so eta = 0.875 is a property of the gene and not of one run.
-   model eta = +0.814, from the fit, never to the burst data
-   RAB7A vs model: +0.061, 0.7 sigma - the liver underestimates the
-   initiation elasticity by a factor 1.08.
+   model eta = +0.997, from the fit, never to the burst data
+   RAB7A vs model: -0.122, 1.4 sigma - the liver underestimates the
+   initiation elasticity by a factor 0.88.
 
 3. ON and OFF exponents are equal and opposite in the model, both = X_v:
    RAB7A  ON +0.568 +- 0.025  OFF -0.508 +- 0.035  |ON/OFF| 1.12
    RHOA   ON +0.097 +- 0.053  OFF -0.364 +- 0.046  |ON/OFF| 0.27
-   model ON/OFF: +0.710/-0.710  (|ON/OFF| 1.00)
+   model ON/OFF: +0.842/-0.842  (|ON/OFF| 1.00)
    RAB7A satisfies it; RHOA's ON response is 5.9x smaller, which a single
    global machinery pool cannot produce.
 
 4. period = ON + OFF.  In the model this is gene-specific, spanning
    [-X_v, +X_v] from mostly-off to mostly-on genes:
-   model 5/50/95%: -0.600 +0.376 +0.697 | measured +0.041 +- 0.017 -0.219 +- 0.015
+   model 5/50/95%: -0.704 -0.117 +0.584 | measured +0.041 +- 0.017 -0.219 +- 0.015
    both measured values sit inside the model's 5-95%% range, so the model
    does not falsify either; what it cannot do is name a gene's period
    exponent without that gene's promoter occupancy, which is not measured.

@@ -33,9 +33,9 @@ Three things are computed.
    growth difference is calibrated on rapamycin, where only the products
    alpha_g log2 g, beta_g log2 g and sd_xi log2 g are identified and the split
    between an elasticity and the dose is arbitrary.  RPE-1's growth difference
-   is 4.3 times the dose the calibration converged to, so transferring it is an
-   extrapolation, and carried through linearly it injects an mRNA slope spread
-   far outside the measurement.  That is why the delivered RPE-1 and yeast
+   is a factor 0.37 of the dose the calibration converged to, so transferring it
+   is an extrapolation, and carried through linearly it injects an mRNA slope
+   spread far outside the measurement.  That is why the delivered RPE-1 and yeast
    predictions are made at fixed growth rate.
 """
 from __future__ import annotations

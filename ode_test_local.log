@@ -4,10 +4,10 @@
    carries no per-gene production rate, so its c_i is relative to gene
    i's own reference, while the integrator carries molecules.  The
    constant between them is psi*demand_i/(lambda_0*theta0_i), here
-   mean -5.02 sd 1.98 log2 over 4667 free genes, and the chromatin class
-   has no such constant at all (max 3.2e-16).
+   mean -3.80 sd 2.02 log2 over 4667 free genes, and the chromatin class
+   has no such constant at all (max 6.4e-16).
    max |log2 c_ode - log2 c_gdm| after removing that constant,
-   over all conditions and genes: 5.41e-06
+   over all conditions and genes: 3.81e-06
 
 2. relaxation half-times at v = 2.169, from a 2-fold perturbation of
    one pool; the expected value is T50_i * v^(-kd_i) per gene, with
@@ -23,9 +23,9 @@ protein         21.00        20.84      1.004      0.993-1.014
    different rates.  mu(t) enters only through dV/dt, so the plateau
    must be identical and the transient difference must be pure lag.
 ramp time      median |dlog2 c|  max |dlog2 c|    plateau max
-24                      0.412          1.672       5.79e-06
-120                     0.198          0.839       1.30e-05
-480                     0.063          0.283       5.21e-04
+24                      0.451          1.648       6.31e-06
+120                     0.223          0.819       1.18e-05
+480                     0.071          0.275       4.43e-04
    reference is the slowest ramp; the difference at matched volume
    shrinks as the ramp slows and vanishes at the plateau
 
@@ -33,21 +33,21 @@ ramp time      median |dlog2 c|  max |dlog2 c|    plateau max
    v is anchored at 1541 fL, the same anchor rpe1_test.py uses
    residual from the steady state at the same volume, log2 units
 day   mRNA small mRNA large prot small prot large
-1         -0.004     +0.002     +0.058     -0.024
-2         -0.079     +0.036     +0.160     -0.060
-3         -0.201     +0.093     +0.249     -0.080
-4         -0.330     +0.153     +0.274     -0.076
-5         -0.426     +0.196     +0.193     -0.047
+1         -0.017     +0.008     +0.061     -0.025
+2         -0.147     +0.071     +0.174     -0.064
+3         -0.344     +0.174     +0.276     -0.087
+4         -0.539     +0.284     +0.312     -0.084
+5         -0.675     +0.360     +0.226     -0.054
    fraction of the volume response delivered (regression of the
    trajectory response on the steady-state response across genes)
 day   mRNA small mRNA large prot small prot large
-1          0.549        nan      0.087        nan
-2          0.738      0.739      0.236      0.253
-3          0.842      0.834      0.378      0.411
-4          0.914      0.901      0.519      0.560
-5          0.976      0.967      0.683      0.725
-   mRNA (T50 4.75 h) is within 0.426 log2 of its steady state by day 5;
-   protein (T50 21.3 h) is off by 0.193 log2 (14%), and the small line -
+1          0.538        nan      0.114        nan
+2          0.729      0.732      0.263      0.282
+3          0.838      0.829      0.402      0.435
+4          0.914      0.896      0.538      0.578
+5          0.976      0.964      0.695      0.737
+   mRNA (T50 4.75 h) is within 0.675 log2 of its steady state by day 5;
+   protein (T50 21.3 h) is off by 0.226 log2 (17%), and the small line -
    the one that shrank - is the one still behind.  A shrinking cell keeps
    protein it no longer needs; a growing one has not yet made enough.
 
@@ -56,12 +56,12 @@ day   mRNA small mRNA large prot small prot large
 data day 4               -0.091    0.418   -0.324   +0.136
 data day 5               -0.136    0.483   -0.408   +0.129
 data d5 - d4             -0.044    0.268   -0.191   +0.098
-model day 4 (TPM)        -0.029    0.262   -0.216   +0.164
-model day 5 (TPM)        -0.029    0.274   -0.226   +0.174
-model d5 - d4            -0.001    0.033   -0.026   +0.018
+model day 4 (TPM)        -0.060    0.383   -0.340   +0.225
+model day 5 (TPM)        -0.062    0.400   -0.355   +0.238
+model d5 - d4            -0.002    0.049   -0.039   +0.026
    data: within-day replicate sd 0.296, between-day sd 0.000
    corr(day 4, day 5) = 0.833
-   the model predicts d5 - d4 = -0.0007 in the mean, because the mRNA
+   the model predicts d5 - d4 = -0.0022 in the mean, because the mRNA
    pool has relaxed; the data agree - the between-day variance is
    0.000, i.e. the day-4 and day-5 slopes are the same measurement
    up to replicate error, which is what a fast mRNA pool requires
@@ -70,9 +70,9 @@ model d5 - d4            -0.001    0.033   -0.026   +0.018
                            mean       sd      q25      q75
 data G1 (sorted)         -0.020    0.240   -0.132   +0.121
 data G2 (sorted)         -0.013    0.212   -0.125   +0.116
-model, day 5 ramp        -0.243    0.234   -0.405   -0.083
-model, steady state      +0.010    0.307   -0.216   +0.227
+model, day 5 ramp        -0.265    0.242   -0.419   -0.117
+model, steady state      +0.000    0.313   -0.198   +0.192
    the published protein slopes come from size-sorted G1/G2 cells,
    not from the ramp, so they carry no lag; the ramp prediction is
    that a day-5 measurement on the ramp would be shifted by
-   -0.253 log2 relative to the sorted-cell value
+   -0.265 log2 relative to the sorted-cell value

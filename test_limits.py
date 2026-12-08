@@ -478,8 +478,6 @@ def test_ribosome_self_competition_is_the_lever_behind_the_damping():
     The mRNA spread does not move at all along the sweep, and the occupancy gets
     broader rather than more degenerate, so this is not the sd_lnk pathology.
     """
-    import json
-
     import fit as F
     import fit_joint as J
     import targets as T
@@ -1551,8 +1549,6 @@ def test_the_liver_excludes_the_covariance_implied_degradation_spread():
     re-optimised numbers are read from pin_costs.json, which is where the pins
     are recorded.
     """
-    import json
-
     import fit as F
     import step_contributions as S
 

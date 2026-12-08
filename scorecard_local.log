@@ -1,109 +1,109 @@
 ==============================================================================
 FITTED (35 aggregate statistics, 21 parameters)
 statistic                          data      model        z
-gamma_mean                       0.0489     0.0632     0.72
-gamma_sd                         0.4176     0.4116    -0.30
-delta_mean                       0.0295     0.0214    -0.41
-delta_sd                         0.2449     0.2371    -0.39
-corr_delta_gamma                 0.4739     0.4859     0.30
+gamma_mean                       0.0489     0.0481    -0.04
+gamma_sd                         0.4176     0.4064    -0.56
+delta_mean                       0.0295     0.0208    -0.44
+delta_sd                         0.2449     0.2378    -0.35
+corr_delta_gamma                 0.4739     0.4826     0.22
 histone.gamma_mean               0.8862     0.9176     0.63
-histone.delta_mean              -0.1469    -0.1457     0.02
+histone.delta_mean              -0.1469    -0.1456     0.02
 histone.gamma_sd                 0.2547     0.2653     0.35
-ribosome.gamma_mean              0.2347     0.2252    -0.19
-ribosome.delta_mean             -0.0027     0.0437     0.93
-ribosome.gamma_sd                0.2226     0.2456     0.77
-mitoribosome.gamma_mean          0.0542     0.0826     0.57
-mitoribosome.delta_mean          0.0176     0.0227     0.10
-mitoribosome.gamma_sd            0.1852     0.2297     1.48
-mitochondrion.gamma_mean        -0.1025    -0.0982     0.09
-mitochondrion.delta_mean        -0.0205     0.0045     0.50
-mitochondrion.gamma_sd           0.3691     0.3827     0.45
-other.gamma_mean                 0.0595     0.0757     0.32
-other.delta_mean                 0.0383     0.0236    -0.29
-other.gamma_sd                   0.4237     0.4136    -0.34
+ribosome.gamma_mean              0.2347     0.2168    -0.36
+ribosome.delta_mean             -0.0027     0.0451     0.96
+ribosome.gamma_sd                0.2226     0.2290     0.21
+mitoribosome.gamma_mean          0.0542     0.0645     0.20
+mitoribosome.delta_mean          0.0176     0.0218     0.08
+mitoribosome.gamma_sd            0.1852     0.2152     1.00
+mitochondrion.gamma_mean        -0.1025    -0.1026    -0.00
+mitochondrion.delta_mean        -0.0205     0.0044     0.50
+mitochondrion.gamma_sd           0.3691     0.3744     0.17
+other.gamma_mean                 0.0595     0.0590    -0.01
+other.delta_mean                 0.0383     0.0228    -0.31
+other.gamma_sd                   0.4237     0.4092    -0.48
 ==============================================================================
 PREDICTED (never used in the fit)
-gamma_kurt                       6.6884     4.4093
-delta_kurt                      11.4711    10.5082
-gamma_neg                        0.4495     0.4385
-delta_pos                        0.5985     0.5452
-corr_a_b                        -0.8135    -0.8196
-a_mean                          -0.0193    -0.0418
-a_sd                             0.3707     0.3616
-r2_full_median                   0.9163     0.9143
-r2_genome_median                 0.4600     0.4391
-r2_size_median                   0.3415     0.3153
-genome_wins                      0.5618     0.5681
-slope_b_on_minus_a               0.9164     0.9330
-i_sd                             0.3373     0.3361
-corr_c1_c2                       0.6403     0.6012
-corr_c1_c3                       0.2029     0.2377
-corr_c2_c3                      -0.2821    -0.2933
-resid_rms_median                 0.0430     0.0484
+gamma_kurt                       6.6884     4.7349
+delta_kurt                      11.4711    10.5223
+gamma_neg                        0.4495     0.4488
+delta_pos                        0.5985     0.5495
+corr_a_b                        -0.8135    -0.8137
+a_mean                          -0.0193    -0.0274
+a_sd                             0.3707     0.3583
+r2_full_median                   0.9163     0.8987
+r2_genome_median                 0.4600     0.3727
+r2_size_median                   0.3415     0.2922
+genome_wins                      0.5618     0.5466
+slope_b_on_minus_a               0.9164     0.9230
+i_sd                             0.3373     0.3358
+corr_c1_c2                       0.6403     0.5853
+corr_c1_c3                       0.2029     0.2674
+corr_c2_c3                      -0.2821    -0.2663
+resid_rms_median                 0.0430     0.0498
 interaction tail shape (quartiles of |interaction| itself - a shape
 check only: the residual space is one-dimensional and is the interaction)
-  best   i_sd data 0.035 model 0.041 | ratio data 0.845 model 0.839 | corr data 0.992 model 0.991
-  q2     i_sd data 0.099 model 0.110 | ratio data 0.895 model 0.855 | corr data 0.947 model 0.941
-  q3     i_sd data 0.197 model 0.196 | ratio data 0.972 model 0.879 | corr data 0.849 model 0.832
-  worst  i_sd data 0.636 model 0.615 | ratio data 1.082 model 0.981 | corr data 0.392 model 0.221
+  best   i_sd data 0.035 model 0.043 | ratio data 0.845 model 0.836 | corr data 0.992 model 0.990
+  q2     i_sd data 0.099 model 0.111 | ratio data 0.895 model 0.835 | corr data 0.947 model 0.936
+  q3     i_sd data 0.197 model 0.194 | ratio data 0.972 model 0.836 | corr data 0.849 model 0.827
+  worst  i_sd data 0.636 model 0.610 | ratio data 1.082 model 0.935 | corr data 0.392 model 0.208
 gamma quantiles  data [-1.105, -0.589, -0.175, 0.042, 0.279, 0.692, 1.25]
-                 model [-0.891, -0.587, -0.211, 0.064, 0.337, 0.712, 1.019]
+                 model [-0.918, -0.602, -0.207, 0.048, 0.3, 0.705, 1.026]
 delta quantiles  data [-0.703, -0.352, -0.068, 0.038, 0.137, 0.372, 0.729]
-                 model [-0.595, -0.333, -0.109, 0.022, 0.152, 0.376, 0.634]
+                 model [-0.605, -0.342, -0.107, 0.023, 0.149, 0.376, 0.636]
 group sd of delta (held out)
   histone        delta sd data 0.180 model 0.177
-  ribosome       delta sd data 0.166 model 0.170
+  ribosome       delta sd data 0.166 model 0.171
   mitoribosome   delta sd data 0.200 model 0.194
-  mitochondrion  delta sd data 0.255 model 0.245
-  other          delta sd data 0.245 model 0.238
+  mitochondrion  delta sd data 0.255 model 0.246
+  other          delta sd data 0.245 model 0.239
 chromatin class: a spread is a prediction, only the gamma spread is fitted
   histone        a mean data -1.033 model -1.063 | a sd data 0.239 model 0.231
 ==============================================================================
 SIZE-RESPONSE AMPLIFICATION BY PLOIDY (distributional, no calibration)
-  4n/2n spread ratio per unit log2 volume: data 1.328  model 1.210
-  sd of the size contrast: data c1 0.4264 c2 0.4252 | model c1 0.4293 c2 0.3902
+  4n/2n spread ratio per unit log2 volume: data 1.328  model 1.161
+  sd of the size contrast: data c1 0.4264 c2 0.4252 | model c1 0.4306 c2 0.3753
   the mechanism reproduces the amplification without any per-gene fit;
   what it cannot do is assign a threshold to an individual gene
 ==============================================================================
 CROSS-AXIS OUT-OF-SAMPLE (calibrate on 2n, predict 4n)
   maximum likelihood calibration
-    rmse_model       0.6566037470920143
+    rmse_model       1.085602405832477
     rmse_genome      0.33811989521531044
-    r_model          0.5546360218257245
-    r_genome         0.6402896342267451
+    r_model          0.5635585920304542
+    r_genome         0.6402896342267453
     sd_obs           0.4251538567509402
-    sd_model         0.789036931658164
+    sd_model         0.9843311620162617
     sd_genome        0.35653790715136324
-    rmse_2n_fit      0.21519361857975763
-    share_calibrated 0.8497964431112064
-    share_clamped    0.1720591386329548
-    promoter_range   2.1336590938393867
-    promoter_mean    0.5780631744512068
+    rmse_2n_fit      0.17521012150403603
+    share_calibrated 0.8583672594814656
+    share_clamped    0.14698950074994643
+    promoter_range   2.3253064528064864
+    promoter_mean    1.0716648465601029
   posterior mode calibration
-    rmse_model       0.44360828988983053
+    rmse_model       0.6876402946425825
     rmse_genome      0.33811989521531044
-    r_model          0.30628645133347027
+    r_model          0.2177739203441585
+    r_genome         0.6402896342267453
+    sd_obs           0.4251538567509402
+    sd_model         0.36218410751450547
+    sd_genome        0.35653790715136324
+    rmse_2n_fit      0.4332931139690529
+    share_calibrated 0.10263552603385473
+    share_clamped    0.6125991000642811
+    promoter_range   1.497878843090554
+    promoter_mean    1.148959734737063
+  class transfer function, no per-gene parameter
+    rmse_model       0.34102112556083164
+    rmse_genome      0.33811989521531044
+    r_model          0.6701853349651633
     r_genome         0.6402896342267451
     sd_obs           0.4251538567509402
-    sd_model         0.2821519023288434
-    sd_genome        0.35653790715136324
-    rmse_2n_fit      0.41500005873637513
-    share_calibrated 0.10627812299121492
-    share_clamped    0.024641097064495392
-    promoter_range   1.1619033092676854
-    promoter_mean    0.9673617578577733
-  class transfer function, no per-gene parameter
-    rmse_model       0.33475307531777465
-    rmse_genome      0.33811989521531044
-    r_model          0.6701098839685556
-    r_genome         0.6402896342267452
-    sd_obs           0.4251538567509402
-    sd_model         0.23747889201710895
+    sd_model         0.22218890046280154
     sd_genome        0.3565379071513633
-    bias_model       -0.10121620347509139
+    bias_model       -0.11318658686671576
     bias_genome      -0.024267653293581666
-    histone        slope   0.8362 icpt   0.0000 prior  -1.1485 +- 0.1750 shrink 0.6617
-    ribosome       slope   0.8912 icpt  -0.0682 prior  -0.1526 +- 0.2085 shrink 0.8086
-    mitoribosome   slope   0.9308 icpt  -0.0710 prior   0.0005 +- 0.1562 shrink 0.4669
-    mitochondrion  slope   0.8336 icpt  -0.0882 prior   0.1371 +- 0.2783 shrink 0.6204
-    other          slope   0.8555 icpt  -0.0815 prior  -0.0283 +- 0.3391 shrink 0.6938
+    histone        slope   0.8362 icpt  -0.0000 prior  -1.1485 +- 0.1750 shrink 0.6617
+    ribosome       slope   0.8251 icpt  -0.0839 prior  -0.1395 +- 0.2179 shrink 0.8185
+    mitoribosome   slope   0.8596 icpt  -0.0943 prior   0.0140 +- 0.1356 shrink 0.4050
+    mitochondrion  slope   0.7766 icpt  -0.1002 prior   0.1536 +- 0.2815 shrink 0.6247
+    other          slope   0.7935 icpt  -0.0989 prior  -0.0140 +- 0.3424 shrink 0.6973

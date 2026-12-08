@@ -1,13 +1,13 @@
 size slopes; v = 1 is each cell type's own smallest cell, diploid
 modality   source         n     mean       sd  sd_true      q25      q75
 RPE-1 mrna data       10139   -0.113    0.431    0.405   -0.347   +0.117
-RPE-1 mrna model      56004   +0.326    0.282    0.282   +0.118   +0.535
+RPE-1 mrna model      56004   +0.946    0.412    0.412   +0.638   +1.252
 RPE-1 prot data        1617   -0.020    0.240    0.227   -0.132   +0.121
-RPE-1 prot model      56196   -0.016    0.311    0.311   -0.239   +0.209
+RPE-1 prot model      56196   -0.002    0.313    0.313   -0.193   +0.198
 yeast mrna data        3483   +0.042    0.284      nan   -0.143   +0.202
-yeast mrna model      56004   +0.313    0.287    0.287   +0.098   +0.522
+yeast mrna model      56004   +1.078    0.445    0.445   +0.741   +1.393
 yeast prot data        3483   -0.044    0.258    0.252   -0.185   +0.083
-yeast prot model      56196   -0.087    0.319    0.319   -0.319   +0.139
+yeast prot model      56196   -0.103    0.329    0.329   -0.313   +0.103
   error of the published averages: RPE-1 mRNA 0.148, RPE-1 protein 0.077, yeast protein 0.056
   the yeast mRNA slope has no published replicate, so its spread and its
   regression slope below are not deconvolved (upper bounds on the spread)
@@ -16,19 +16,23 @@ the means are not comparable as printed: TPM divides out the total mRNA and
 each TMT channel its own mean intensity, so the measured mean carries no
 global concentration response and the model's absolute mean does.  In the
 data's convention the model's means are
-    RPE-1  mRNA +0.1066  protein +0.0413
-    yeast  mRNA +0.0964  protein +0.0176
+    RPE-1  mRNA +0.1569  protein +0.1158
+    yeast  mRNA +0.1404  protein +0.1002
   against the measured -0.1135 and -0.0203 (RPE-1), +0.0420 and -0.0439 (yeast)
-  the model reproduces the protein mean in both conventions and misses the
-  mRNA mean by 0.220 in RPE-1 and 0.054 in yeast
+  the misses in the data's convention are mRNA 0.270 and protein 0.136 (RPE-1), mRNA 0.098 and protein 0.144 (yeast), against published errors of 0.148 and 0.077
+  and in the absolute convention mRNA 1.059 and protein 0.018 (RPE-1), mRNA 1.036 and protein -0.059 (yeast)
+  the model's means are over its own gene set, the published ones over
+  the measured proteins, so the mean is comparable only up to that
+  difference; the mRNA sign is not, because the model's TPM mean is
+  already above the measurement at alpha_V = 0
 
 mRNA -> protein size-slope transfer (protein slope regressed on mRNA slope)
 source                       n    slope  slope_c     corr sd_ratio corr_true ratio_true
 RPE-1 G1 data             1519    0.494    0.596    0.802    0.616     0.941      0.634
 RPE-1 G2 data             1519    0.454    0.548    0.797    0.570     0.952      0.576
-RPE-1 model              56004    1.053    1.053    0.973    1.082     0.973      1.082
+RPE-1 model              56004    0.694    0.694    0.932    0.745     0.932      0.745
 yeast data                3483    0.571    0.571    0.628    0.910     0.643      0.889
-yeast model              56004    1.059    1.059    0.969    1.093     0.969      1.093
+yeast model              56004    0.679    0.679    0.931    0.729     0.931      0.729
   slope_c = corr_true * ratio_true on the matched gene set, with the
   measurement error removed from both variables; the model rows carry
   no error, so their two triples coincide

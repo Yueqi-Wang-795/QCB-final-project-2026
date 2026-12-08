@@ -35,29 +35,30 @@ all          4683     -
    from 0.5155 to 0.5520, so the spread is not an artefact of the mu term
    the mRNA spread is at the edge of measurability: its error of the mean
    (0.4982) exceeds its robust spread (0.4344), so the two routes above
-   disagree by more than the 13% that separates gdm.KD_SD 0.111 from
-   the Spearman-Brown value 0.1257.
+   disagree by more than the 12% that separates the variance-
+   subtraction value 0.1108 from the Spearman-Brown value 0.1257.
    corr(kd, kl): raw +0.092 over n=72, but the mRNA elasticity's
    reliability in that subset is -0.085, so the correlation is not measurable
-   gdm uses KD_SD 0.111, KL_SD 0.000
+   the model carries kd_sd 0.1636 (fitted, layout 7; prior 0.111) and
+   kl_sd 0.000 (fixed at zero)
 ==============================================================================
 4. MODEL CHANNELS AT THE FITTED OPTIMUM
    4667 free genes, 16 chromatin genes excluded
-   machinery channel sigma_1 = sd(A) = 0.4087   (A = slope_u + kd)
-   ribosome  channel sigma_2 = sd(D) = 0.2019   (D = slope_c - slope_u)
-   corr(A, D) -0.8207   ratio sigma_2/sigma_1 = 0.4940   free pool x 0.8479 y 0.2237
-   model damping 0.600  corr 0.917  sd_u 0.423  sd_c 0.277
+   machinery channel sigma_1 = sd(A) = 0.4403   (A = slope_u + kd)
+   ribosome  channel sigma_2 = sd(D) = 0.2379   (D = slope_c - slope_u)
+   corr(A, D) -0.7874   ratio sigma_2/sigma_1 = 0.5404   free pool x 0.1880 y 0.1290
+   model damping 0.585  corr 0.894  sd_u 0.469  sd_c 0.307
 ==============================================================================
 5. WHAT THE DATA REQUIRE
-   sigma_1 0.3894  sigma_2 0.1801  rho -0.9445  ratio 0.4625
-   the model has sigma_1 0.4087 sigma_2 0.2019 rho -0.8207 ratio 0.4940
-   the ribosome channel has to change by a factor 0.94 in relative terms
-   and the channel correlation has to move from -0.821 to -0.944
+   sigma_1 0.3704  sigma_2 0.2165  rho -0.8260  ratio 0.5845
+   the model has sigma_1 0.4403 sigma_2 0.2379 rho -0.7874 ratio 0.5404
+   the ribosome channel has to change by a factor 1.08 in relative terms
+   and the channel correlation has to move from -0.787 to -0.826
 ==============================================================================
 6. THE LIVER SETS A CEILING THE MODEL CANNOT CROSS
    the liver 2n volume ratio is 2.164 (log2 1.114) and the RPE-1 ratio is
    2.169 (log2 1.117), so the two ask for the same size response.
    Measured protein size spread: liver 0.3219 (all tiers), RPE-1 0.2271 -
    a factor 1.42.  The model's own prediction at the two ratios is
-   0.2770 and 0.2769, so the gap is a property of the data, not of the
+   0.3067 and 0.3069, so the gap is a property of the data, not of the
    model's operating point, and no parameter choice can close it.

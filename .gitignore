@@ -1,4 +1,6 @@
 bohr/
+bohr_drive.py
+bohr_worker.py
 __pycache__/
 *.pyc
 _tmp_*
