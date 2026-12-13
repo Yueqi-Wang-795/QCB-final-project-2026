@@ -48,7 +48,6 @@ Design rules that keep the fit honest
 from __future__ import annotations
 
 import json
-import sys
 
 import numpy as np
 import pandas as pd
@@ -84,6 +83,11 @@ CKEYS = ["i_sd", "corr_c1_c2", "corr_c1_c3", "corr_c2_c3"]
 # 35 fitted statistics sees them, and the cross-axis transfer test is biased by
 # whatever the model gets wrong here.
 MEAN_KEYS = ["c1_mean", "c2_mean", "c3_mean"]
+# The spreads of the two size contrasts.  The ploidy amplification of the size
+# response is the ratio of the two corrected for the volume span, so it is a
+# statement about these two numbers and about nothing else, and no fitted
+# statistic sees them either.
+SPREAD_KEYS = ["c1_sd", "c2_sd"]
 FIT_KEYS = FIT_KEYS + QKEYS
 # The group means pin the class location mu_lnw; the group standard deviations
 # pin the class spread, which is the one place where the model needs a
@@ -105,6 +109,8 @@ TOL = {
     "c1_mean": 0.02,
     "c2_mean": 0.02,
     "c3_mean": 0.02,
+    "c1_sd": 0.02,
+    "c2_sd": 0.02,
 }
 
 
@@ -135,6 +141,8 @@ def contrast_stats(log2c: np.ndarray) -> dict:
         "c1_mean": float(np.mean(c1)),
         "c2_mean": float(np.mean(c2)),
         "c3_mean": float(np.mean(c3)),
+        "c1_sd": float(np.std(c1, ddof=1)),
+        "c2_sd": float(np.std(c2, ddof=1)),
     }
 
 
@@ -321,7 +329,7 @@ def migrate_theta(theta, layout: int | None = None) -> np.ndarray:
     if layout is None:
         # 14 and 16 are the only ambiguous sizes (layout 1 may or may not carry
         # the turnover slots), so they keep their historical reading; every other
-        # size is unambiguous and a 21-vector is already current.
+        # size is unambiguous and a 21-vector is layout 7.
         layout = {14: 2, 15: 3, 16: 1, 18: 4, 19: 5}.get(th.size, 6)
     if layout == 1:
         rho = th[14] if th.size == 16 else 0.0
@@ -426,7 +434,7 @@ class Objective:
         for name, arr in (("a", a), ("gamma", gamma), ("delta", delta)):
             for q, val in zip(QUANTILES, np.quantile(arr, QUANTILES)):
                 out[f"{name}_q{int(q * 100):02d}"] = float(val)
-        for k in CKEYS + MEAN_KEYS:
+        for k in CKEYS + MEAN_KEYS + SPREAD_KEYS:
             out[k] = float(np.mean([c[k] for c in cs]))
         for name in GROUPS:
             m = grp == name

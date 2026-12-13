@@ -125,8 +125,8 @@ R_SIZE_4N = float(np.log2(LIVER_V[3] / LIVER_V[2]) / np.log2(LIVER_V[1] / LIVER_
 # -kd, so the covariance of the measured slope with the measured elasticity is
 # minus the true variance of the elasticity.  Over 2421 genes that covariance is
 # -0.0444, implying a spread of 0.211 that is free of replicate error entirely.
-# The liver fit lands at 0.120, inside the interval [0.111, 0.211] those two
-# measurements span, which is why it is a fitted parameter and not a prior.
+# The fit has to land inside the interval [0.111, 0.211] those two measurements
+# span, which is why kd_sd is a fitted parameter and not a prior.
 #
 # protein: only 131 of 2018 proteins have a T50 short enough to resolve a
 # degradation rate at all, because k_deg = ln2/T50 - mu is a difference of two
@@ -136,30 +136,30 @@ R_SIZE_4N = float(np.log2(LIVER_V[3] / LIVER_V[2]) / np.log2(LIVER_V[1] / LIVER_
 # replicate reliability 0.298 (0.460 for the mean), so the deconvolved spread is
 # 0.349 by Spearman-Brown and 0.428 by variance subtraction, and the covariance
 # of the protein volume slope with the elasticity gives a third estimate of
-# 0.304.  kl enters the protein size slope additively, and the liver's own
-# deconvolved protein size-slope spread is 0.3043, a variance of 0.0926 that has
+# 0.304.  kl_sd is fitted as well, and what bounds it is the liver's own
+# deconvolved protein size-slope spread of 0.3043: that variance of 0.0926 has
 # to hold the mRNA degradation spread, the protein degradation spread and the
-# machinery channel together.  An independent kl spread of 0.304 has variance
-# 0.0924, the whole budget, so it cannot be added as an independent channel.
-# It is not independent.  Both turnover elasticities enter a and delta with the
-# same sign, and the liver's delta spread is 0.245, so the two channels have to
-# compensate: the variance of delta is
+# machinery channel together, so an independent kl spread of 0.304 would take
+# the whole budget before anything else had taken any of it.  The two channels
+# are not independent, though.  Both turnover elasticities enter a and delta
+# with the same sign, and the liver's delta spread is 0.245, so the two channels
+# have to compensate: the variance of delta is
 #
 #     var(d) = var(M_d) + sd(kd)^2 + sd(kl)^2 + 2 cov(kd, kl)
 #              - 2 cov(M_d, kd) - 2 cov(M_d, kl),
 #
 # and a negative cov(kd, kl) is what pays for sd(kl)^2.  rho_kl_kd is that
-# correlation; kl is drawn around the same standard normal that generates kd.
-# The RPE-1 covariances ask for the same thing.  The protein volume slope
-# regressed on kl has a deconvolved slope of -0.162 / 0.460 = -0.352, so
-# cov(a, kl) = -0.0325 at sd(kl) = 0.304, and
+# correlation and is fitted; kl is drawn around the same standard normal that
+# generates kd.  The measurement cannot pin it: over the 75 genes that carry both
+# elasticities the correlation is +0.059 (p 0.61), which de-attenuates to
+# +0.303 +- 0.599, so the liver's budget is what asks for a negative value.  The
+# RPE-1 covariances are the other handle, and they are what the kl_sd walk is
+# held to: the mRNA side is reproduced by cov(mslope, kd) = -0.0444 +- 0.0043
+# being -sd(kd)^2, and the protein side by
 #
-#     cov(a, kl) = cov(M, kl) - cov(kd, kl) - sd(kl)^2
+#     cov(-kd, a) = (mRNA degradation share of a) * var(a),
 #
-# is reproduced by cov(M, kl) = 0 and corr(kd, kl) = -0.93.  The mRNA side is
-# reproduced independently: cov(mslope, kd) = -0.0444 +- 0.0043 is exactly
-# -sd(kd)^2 at sd(kd) = 0.211.  So the two RPE-1 covariances pin sd(kd), sd(kl)
-# and rho_kl_kd together and leave no room for a machinery correlation.
+# because the measurement error of kd is independent of the slope.
 KD_MEAN = -0.119
 KD_SD = 0.111
 KL_MEAN = 0.030

@@ -126,7 +126,6 @@ from scipy.optimize import minimize
 
 import fit as F
 import gdm
-import targets as T
 
 RPE1_RATIO = 3342.0 / 1541.0
 
@@ -200,13 +199,19 @@ def params(theta, eta_fixed: float | None = None, kl_fixed: float | None = None)
 
 
 def damping(par, group: np.ndarray, ratio: float = RPE1_RATIO,
-            seed: int = 7) -> dict:
-    """Protein size slope regressed on mRNA size slope over the RPE-1 range."""
+            seed: int = 7, growth: float = 1.0,
+            varrho_m=None, varrho_p=None) -> dict:
+    """Protein size slope regressed on mRNA size slope, with optional dilution."""
     rng = np.random.default_rng(seed)
     g = gdm.draw_genes(par, group, rng)
     ref = gdm.reference_state(par, g)
-    s1 = gdm.steady(par, g, 1.0, 1.0, ref)
-    s2 = gdm.steady(par, g, ratio, 1.0, ref)
+    vm = vp = 0.0
+    if varrho_m is not None:
+        vm = varrho_m[rng.integers(0, len(varrho_m), g.n)]
+    if varrho_p is not None:
+        vp = varrho_p[rng.integers(0, len(varrho_p), g.n)]
+    s1 = gdm.steady(par, g, 1.0, 1.0, ref, 1.0, vm, vp)
+    s2 = gdm.steady(par, g, ratio, 1.0, ref, growth, vm, vp)
     d = np.log2(ratio)
     # the mRNA concentration is init * s * theta / (v_tilde * turn_m), and init carries
     # the initiation elasticity eta; leaving it out would drop X_v*eta from the
@@ -290,7 +295,7 @@ def start_points(th0, n: int, seed: int = 11) -> list:
     return pts
 
 
-def polish(obj, x0, maxfev: int, bounded: bool, passes: int = 4):
+def polish(obj, x0, maxfev: int, bounded: bool, passes: int = 4, bounds=None):
     """Powell from x0, restarted from its own output while the total improves.
 
     Powell's direction set degenerates on this objective: at w = 1 three starts
@@ -303,10 +308,11 @@ def polish(obj, x0, maxfev: int, bounded: bool, passes: int = 4):
     """
     best, history = None, []
     x = np.asarray(x0, float)
+    bounds = THETA_BOUNDS if bounds is None else bounds
     stall = 0
     for _ in range(passes):
         r = minimize(obj, x, method="Powell",
-                     bounds=THETA_BOUNDS if bounded else None,
+                     bounds=bounds if bounded else None,
                      options={"maxfev": maxfev, "ftol": 1e-6, "xtol": 1e-5})
         history.append(float(r.fun))
         if best is None or r.fun < best.fun:

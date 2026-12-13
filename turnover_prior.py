@@ -125,6 +125,13 @@ def spearman_brown(r: float) -> float:
     return 2.0 * r / (1.0 + r)
 
 
+def _mean_of_replicates(*cols) -> np.ndarray:
+    """Row mean of the replicate elasticities, NaN where no replicate is measurable."""
+    st = np.vstack([np.asarray(c, float) for c in cols])
+    cnt = np.isfinite(st).sum(axis=0)
+    return np.where(cnt > 0, np.nansum(st, axis=0) / np.maximum(cnt, 1), np.nan)
+
+
 def deconvolve(k1: np.ndarray, k2: np.ndarray) -> dict:
     """Spread of a two-replicate mean, with the measurement error removed.
 
@@ -162,6 +169,45 @@ def mrna_deconvolved() -> dict:
         elasticity(d["half_life_PTRE_CCND1_dox_rep2"], d["half_life_PTRE_shCCND1_dox_rep2"]))
 
 
+def kd_sd_bracket() -> tuple[float, float]:
+    """The independent half-life and covariance bounds used by both refits."""
+    import step_contributions as S
+
+    m = mrna_deconvolved()
+    low = min(m["sd_true_variance"], m["sd_true_spearman"],
+              m["sd_true_spearman_ordinary"])
+    d = S.data_rpe1()["mrna"]
+    high = float(np.sqrt(-np.cov(d["kd"], d["m"])[0, 1]))
+    return float(low), high
+
+
+def kd_protein_covariance() -> dict:
+    """Measured Cov(-kd, protein slope) and its standard error."""
+    d = DATA_DIR
+    m = pd.read_csv(os.path.join(d, "rpe1_mrna_slopes.csv"))
+    h = pd.read_csv(os.path.join(d, "rpe1_mrna_halflife.csv"))
+    p = pd.read_csv(os.path.join(d, "rpe1_prot_slopes.csv"))
+    gm = pd.read_csv(os.path.join(d, "rpe1_gene_map.csv"))
+    gm["Gene"] = gm["Gene names"].astype(str).str.split().str[0]
+    e1 = elasticity(h["half_life_PTRE_CCND1_dox_rep1"],
+                    h["half_life_PTRE_shCCND1_dox_rep1"])
+    e2 = elasticity(h["half_life_PTRE_CCND1_dox_rep2"],
+                    h["half_life_PTRE_shCCND1_dox_rep2"])
+    h = h.assign(kd=_mean_of_replicates(e1, e2))
+    g = (gm[["Protein", "Gene"]].merge(m[["Gene", "avg_slope_log2"]], on="Gene")
+         .merge(h[["gene", "kd"]], left_on="Gene", right_on="gene")
+         .merge(p[["Protein", "Slope_g1_avg"]], on="Protein"))
+    g = g.rename(columns={"avg_slope_log2": "m", "Slope_g1_avg": "a"})
+    for c in ("kd", "m", "a"):
+        g = g[np.isfinite(g[c])]
+    kd, a = g["kd"].to_numpy(), g["a"].to_numpy()
+    return {
+        "N": int(kd.size),
+        "cov": float(np.cov(-kd, a)[0, 1]),
+        "se": float(np.sqrt(a.var(ddof=1) * kd.var(ddof=1) / kd.size)),
+    }
+
+
 def protein_deconvolved(max_t50: float = 12.0) -> dict:
     d = pd.read_csv(os.path.join(DATA_DIR, "rpe1_prot_halflife.csv"))
     keep = (d["average_small_t50"] < max_t50).to_numpy()
@@ -170,15 +216,61 @@ def protein_deconvolved(max_t50: float = 12.0) -> dict:
     return deconvolve(np.where(keep, l1, np.nan), np.where(keep, l2, np.nan))
 
 
+def degradation_correlation(max_t50: float = 12.0) -> dict:
+    """The measured correlation between the two degradation elasticities.
+
+    Both elasticities come from the same pulse-SILAC experiment, so the genes
+    that carry both give the correlation directly rather than through the two
+    volume-slope covariances.  Both are noisy and kd far more than kl, so the
+    measured correlation is attenuated by the square root of the product of the
+    two reliabilities, and the de-attenuated value carries a standard error of
+    the same size as itself.  The honest output is therefore the pair.
+    """
+    from scipy import stats
+
+    d = pd.read_csv(os.path.join(DATA_DIR, "rpe1_mrna_halflife.csv"))
+    e1 = elasticity(d["half_life_PTRE_CCND1_dox_rep1"],
+                    d["half_life_PTRE_shCCND1_dox_rep1"])
+    e2 = elasticity(d["half_life_PTRE_CCND1_dox_rep2"],
+                    d["half_life_PTRE_shCCND1_dox_rep2"])
+    kd = pd.DataFrame({"gene": d["gene"], "kd": _mean_of_replicates(e1, e2)})
+
+    p = pd.read_csv(os.path.join(DATA_DIR, "rpe1_prot_halflife.csv"))
+    f1 = elasticity(p["T50_rep1_small"], p["T50_rep1_large"])
+    f2 = elasticity(p["T50_rep2_small"], p["T50_rep2_large"])
+    keep = (p["average_small_t50"] < max_t50).to_numpy()
+    kl = pd.DataFrame({"Protein": p["Protein"],
+                       "kl": np.where(keep, _mean_of_replicates(f1, f2), np.nan)})
+
+    g = pd.read_csv(os.path.join(DATA_DIR, "rpe1_gene_map.csv"))
+    g["Gene"] = g["Gene names"].astype(str).str.split().str[0]
+    m = (g[["Protein", "Gene"]].merge(kd, left_on="Gene", right_on="gene")
+         .merge(kl, on="Protein"))
+    m = m[np.isfinite(m["kd"]) & np.isfinite(m["kl"])]
+    x, y = m["kd"].to_numpy(), m["kl"].to_numpy()
+    r, pval = stats.pearsonr(x, y)
+    rel = float(np.sqrt(mrna_deconvolved()["reliability_mean"]
+                        * protein_deconvolved(max_t50)["reliability_mean"]))
+    se = float((1.0 - r ** 2) / np.sqrt(x.size - 3))
+    return {
+        "N": int(x.size), "r": float(r), "p_val": float(pval),
+        "sd_kd": float(x.std(ddof=1)), "sd_kl": float(y.std(ddof=1)),
+        "attenuation": rel, "r_deattenuated": float(r / rel),
+        "se": se, "se_deattenuated": float(se / rel),
+    }
+
+
 def main() -> None:
     """Recompute the four constants gdm hard-codes, and check them.
 
     gdm.KD_MEAN, KD_SD, KL_MEAN and KL_SD are the measured side of the turnover
-    channel.  The two means and kl_sd are fixed priors, so nothing in the fit can
-    move them and nothing in the fit can be blamed for them either; kd_sd is the
-    default the fit starts from and is itself fitted, because the half-life
-    measurement cannot pin it.  This driver is what makes the measurement side
-    reproducible rather than asserted.
+    channel.  The two means are fixed priors, so nothing in the fit can move them
+    and nothing in the fit can be blamed for them either.  The two spreads are
+    fitted: kd_sd because the half-life measurement cannot pin it, kl_sd because
+    the protein half-life measurement cannot pin it either and the liver's
+    protein size-slope budget is what decides how much of it the model may
+    carry.  gdm.KD_SD and gdm.KL_SD are the values the fit starts from.  This
+    driver is what makes the measurement side reproducible rather than asserted.
     """
     import gdm
 
@@ -210,9 +302,18 @@ def main() -> None:
           % (p["reliability"], p["reliability_mean"]))
     print("  true spread %.4f (Spearman-Brown)  %.4f (variance subtraction)"
           % (p["sd_true_spearman"], p["sd_true_variance"]))
-    print("  gdm.KL_SD %.3f is zero, and not by this measurement: see the note in"
+    print("  gdm.KL_SD %.3f is the starting value and not the delivered one: kl_sd is"
           % gdm.KL_SD)
-    print("  gdm.py on the liver constraint that leaves no room for it.")
+    print("  a fitted parameter, and the fit's value is reported against these three")
+    print("  measurements by the unit tests.")
+    print()
+    c = degradation_correlation()
+    print("correlation of the two degradation elasticities, N = %d" % c["N"])
+    print("  measured %+.4f (p %.3f), attenuated by %.3f, so de-attenuated %+.3f"
+          " +- %.3f" % (c["r"], c["p_val"], c["attenuation"], c["r_deattenuated"],
+                        c["se_deattenuated"]))
+    print("  the measurement cannot pin rho_kl_kd; the fit's value is the liver's own")
+    print("  answer and is reported against this interval.")
     print()
     assert abs(m["mean"] - gdm.KD_MEAN) < 0.005, (m["mean"], gdm.KD_MEAN)
     assert abs(m["sd_true_variance"] - gdm.KD_SD) < 0.005, (m["sd_true_variance"], gdm.KD_SD)

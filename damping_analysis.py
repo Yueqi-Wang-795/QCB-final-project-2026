@@ -34,6 +34,7 @@ Nothing here is fitted and nothing feeds the fit.
 from __future__ import annotations
 
 import json
+import os
 import sys
 
 import numpy as np
@@ -44,7 +45,7 @@ import gdm
 import targets as T
 from fit_joint import RPE1_RATIO, damping
 from turnover_prior import (LOG2_V as LV, MU_L, MU_S, deconvolve, elasticity,
-                            robust_sd, spearman_brown)
+                            robust_sd)
 
 
 def liver_spreads(df: pd.DataFrame, ex: pd.DataFrame, nm: dict) -> dict:
@@ -254,7 +255,8 @@ def main(path: str = "fit_local.json"):
     sp_rpe1 = spread_at(par, group, RPE1_RATIO)
     rep = {"liver": liv, "rpe1": meas, "turnover": trn, "model_channels": ch,
            "required": req}
-    with open("damping_analysis.json", "w") as f:
+    stem = os.path.splitext(os.path.basename(path))[0].replace("fit_", "")
+    with open("damping_analysis_%s.json" % stem, "w") as f:
         json.dump(rep, f, indent=1, default=float)
 
     print("=" * 78)
@@ -311,9 +313,10 @@ def main(path: str = "fit_local.json"):
           % (trn["corr_kd_kl_raw"], trn["matched_N"]))
     print("   reliability in that subset is %+.3f, so the correlation is not measurable"
           % trn["matched_mrna_reliability"])
-    print("   the model carries kd_sd %.4f (fitted, layout 7; prior %.3f) and"
-          % (par.kd_sd, gdm.KD_SD))
-    print("   kl_sd %.3f (fixed at zero)" % par.kl_sd)
+    print("   the model carries kd_sd %.4f (fitted, prior %.3f), kl_sd %.4f"
+          % (par.kd_sd, gdm.KD_SD, par.kl_sd))
+    print("   (fitted, prior %.3f) and rho_kl_kd %+.3f (fitted)" % (gdm.KL_SD,
+                                                                   par.rho_kl_kd))
 
     print("=" * 78)
     print("4. MODEL CHANNELS AT THE FITTED OPTIMUM")

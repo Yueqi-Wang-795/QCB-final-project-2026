@@ -2,8 +2,7 @@
 
 Two things changed the objective since the stored optima of fit_local.json,
 fit_joint.json and damping_scan.json were written: the three-point error tail,
-and the layout-7 addition of kd_sd, the spread of the mRNA degradation
-elasticity, as a fitted parameter.  This driver re-polishes everything and
+and the successive layout additions of kd_sd, kl_sd and rho_kl_kd.  This driver re-polishes everything and
 writes refit_on_final_tail.json, which install_refit.py turns into the delivered
 files.
 
@@ -17,14 +16,13 @@ the bound box and not only from the neighbourhood of the incumbent, and the
 curve is rebuilt from the new optimum instead of from the thetas the old curve
 was polished from.
 
-Eta is not the liver's to choose.  The five replicate-level burst estimates put
-eta at 0.915 with a between-replicate spread of 0.10, and the eta profile of the
-liver objective - eta fixed, everything else re-optimised from every basin -
-moves by a few tenths across that whole band while the free optimum sits at
-1.42, five replicate standard deviations outside it.  The driver therefore pins
-eta at the replicate mean, records the profile so the pin can be read off it,
-and polishes the delivered liver point, the joint solution and the eta-pinned
-rows of the trade-off curve at that value.
+Eta is bounded by the five replicate-level burst estimates, not chosen by the
+liver.  The liver-only and eta-free joint fits optimise eta inside that band;
+curve rows that were fitted with eta pinned keep their own pin.  The liver-only
+baseline is the cheapest point whose kd_sd also lies inside the interval given
+by the independent RPE-1 turnover measurements, rather than a slightly cheaper
+point that contradicts them.  The joint objective also inherits the delivered
+occupancy margin, so re-running the driver does not silently remove that guard.
 
     python refit_final.py              # about four hours, single core
     REFIT_SCALE=0.01 python refit_final.py   # a one-minute smoke test
@@ -33,7 +31,7 @@ rows of the trade-off curve at that value.
     REFIT_PARALLEL=13 python refit_final.py
     REFIT_SEEDS=extra.json REFIT_LIVER_STARTS=26 python refit_final.py
     REFIT_RESUME=1 REFIT_JOINT_RETRY=1 python refit_final.py
-    REFIT_RESUME=1 REFIT_DELIVER=res8a_w05 python refit_final.py
+    REFIT_RESUME=1 REFIT_DELIVER=res9_free_8.0 REFIT_DELIVER_WEIGHT=1.0 python refit_final.py
 
 REFIT_SCALE multiplies every maxfev, so the smoke test exercises the whole
 pipeline without paying for the polish.  REFIT_RESUME reads
@@ -42,8 +40,8 @@ so an interrupted run continues from the first scan row it never reached
 instead of paying for the basin search and the joint polish again.
 REFIT_LIVER_STARTS sets how many extra starts the basin search draws, half of
 them near the incumbent and half of them anywhere in the bound box, and records
-every start's loss, which is what makes the claim that the delivered point is
-the optimum of the liver objective a measurement rather than an assertion.
+every start's loss, which makes the delivered point a searched local optimum
+of the liver objective rather than an unexamined assertion.
 REFIT_PROFILE_SEEDS sets how many of the basins found are re-polished at each
 eta of the profile and at the pin; REFIT_SEEDS names a json list of extra
 starting thetas, which is how a basin an earlier search reached is handed to a
@@ -53,9 +51,10 @@ each other and each worker reloads the liver table and rebuilds its own
 objective.  REFIT_JOINT_RETRY re-polishes the w = 1 objective from the cheapest
 eta-pinned curve row, because the joint stage runs before the curve and can
 settle in a worse basin than a row that started somewhere else.  REFIT_DELIVER
-promotes a named curve row - by its scan directory, e.g. res8a_w05 - to the
-delivered point, which is how a solution inside the damping band is delivered
-when the w = 1 polish sits outside it.
+promotes a named curve row by its dir tag in damping_scan.json;
+REFIT_DELIVER_WEIGHT re-scores it under the delivery weight instead of
+retaining the weight its curve polish used.  REFIT_OCC_MARGIN overrides the
+occupancy margin, which otherwise comes from fit_joint.json.
 """
 from __future__ import annotations
 
@@ -70,6 +69,7 @@ from scipy.optimize import minimize
 
 import fit as F
 import fit_joint as J
+import turnover_prior as TP
 
 OUT = "refit_on_final_tail.json"
 SCALE = float(os.environ.get("REFIT_SCALE", "1.0"))
@@ -77,6 +77,12 @@ RESUME = os.environ.get("REFIT_RESUME", "0") == "1"
 LIVER_STARTS = int(os.environ.get("REFIT_LIVER_STARTS", "1"))
 PARALLEL = int(os.environ.get("REFIT_PARALLEL", "1"))
 PROFILE_SEEDS = int(os.environ.get("REFIT_PROFILE_SEEDS", "6"))
+
+if "REFIT_OCC_MARGIN" in os.environ:
+    OCC_MARGIN = float(os.environ["REFIT_OCC_MARGIN"])
+else:
+    with io.open("fit_joint.json", encoding="utf-8") as f:
+        OCC_MARGIN = float(json.load(f).get("occ_margin", 0.0))
 
 ETA_SLOT = 14
 ETA_GRID = (0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 2.0, 2.6)
@@ -116,6 +122,7 @@ def blob(th, loss, eta, weight):
     return {"loss": float(loss), "layout": F.LAYOUT,
             "theta": [float(v) for v in th],
             "damping_weight": float(weight),
+            "occ_margin": OCC_MARGIN,
             "damping": J.damping(par, context()["grp"]),
             "occupancy": J.occupancy(par, context()["grp"]),
             "eta_fixed": eta, "eta": float(par.eta)}
@@ -207,14 +214,15 @@ def burst_band() -> dict:
             "replicates": [float(v) for v in five]}
 
 
-def polish(obj, x0, maxfev: int, passes: int):
+def polish(obj, x0, maxfev: int, passes: int, bounds=None):
     """Powell restarted from its own output, keeping the best point seen."""
     x = np.asarray(x0, float)
+    bounds = F.THETA_BOUNDS if bounds is None else bounds
     best_x, best_f = x, obj(x)
     hist = [float(best_f)]
     stall = 0
     for _ in range(passes):
-        r = minimize(obj, x, method="Powell", bounds=F.THETA_BOUNDS,
+        r = minimize(obj, x, method="Powell", bounds=bounds,
                      options={"maxfev": maxfev, "ftol": 1e-6, "xtol": 1e-5})
         hist.append(float(r.fun))
         if r.fun < best_f:
@@ -303,17 +311,23 @@ def _joint(job):
     The joint objective has more than one basin too, so both candidate starts are
     polished rather than only the one that looks cheaper before the polish.
     """
-    label, x0, eta, scale = job
+    label, x0, eta, band, scale = job
     df, ex, nm = F.load()
     grp = df["group"].to_numpy()
     tgt = F.data_targets(ex, df)
     jo = J.Joint(grp, nm["tau"], nm["nu"], 1.0, noise_tail=nm["noise_tail"],
-                 eta_fixed=eta)
+                 eta_fixed=eta, occ_margin=OCC_MARGIN)
     jo.set_targets(tgt)
+    bounds = list(F.THETA_BOUNDS)
+    x0 = np.array(x0, float)
+    if eta is None and band is not None:
+        bounds[ETA_SLOT] = (float(band[0]), float(band[1]))
+        x0[ETA_SLOT] = np.clip(x0[ETA_SLOT], *bounds[ETA_SLOT])
     t0 = time.time()
-    x, f, hist = polish(jo, x0, int(4000 * scale), 6)
+    x, f, hist = polish(jo, x0, int(4000 * scale), 6, bounds)
     x = np.array(x, float)
-    x[ETA_SLOT] = eta
+    if eta is not None:
+        x[ETA_SLOT] = eta
     return label, np.array(x0, float), x, float(f), hist, time.time() - t0
 
 
@@ -323,19 +337,23 @@ def _polish_row(job):
     The rows are independent of each other, so REFIT_PARALLEL spreads them over
     cores; each worker reloads the liver table and rebuilds its own objective.
     """
-    idx, row, seed, eta_new, scale = job
+    idx, row, seed, band, scale = job
     df, ex, nm = F.load()
     grp = df["group"].to_numpy()
     tgt = F.data_targets(ex, df)
     tail = nm["noise_tail"]
-    eta = eta_new if row.get("eta_fixed") is not None else None
+    eta = row.get("eta_fixed")
     o2 = J.Joint(grp, nm["tau"], nm["nu"], row["weight"], noise_tail=tail,
-                 eta_fixed=eta)
+                 eta_fixed=eta, occ_margin=OCC_MARGIN)
     o2.set_targets(tgt)
     b2 = F.Objective(grp, nm["tau"], nm["nu"], noise_tail=tail, eta_fixed=eta)
     b2.set_targets(tgt)
     x0 = np.array(seed, float)
-    x, f, hist = polish(o2, x0, int(2000 * scale), 3)
+    bounds = list(F.THETA_BOUNDS)
+    if eta is None and band is not None:
+        bounds[ETA_SLOT] = (float(band[0]), float(band[1]))
+        x0[ETA_SLOT] = np.clip(x0[ETA_SLOT], *bounds[ETA_SLOT])
+    x, f, hist = polish(o2, x0, int(2000 * scale), 3, bounds)
     x = np.array(x, float)
     if eta is not None:
         x[ETA_SLOT] = eta
@@ -344,6 +362,7 @@ def _polish_row(job):
     rec["theta"] = [float(v) for v in x]
     rec["eta_fixed"] = eta
     rec["eta"] = float(par.eta)
+    rec["occ_margin"] = OCC_MARGIN
     rec["liver_old"] = row["liver"]
     rec["liver_at_old_theta"] = float(b2(x0))
     rec["liver"] = float(b2(x))
@@ -380,10 +399,11 @@ def main() -> None:
     seeds = distinct(basins, PROFILE_SEEDS)
 
     rows = list(out.get("profile_rows", []))
-    done = {(r["start"], round(r["eta"], 6)) for r in rows}
-    jobs = [(label, x, int(2000 * SCALE), 2, e, None)
-            for e in ETA_GRID for label, x in seeds
-            if (label, round(e, 6)) not in done]
+    done = {(r["start"].split(" @ ", 1)[0], round(r["eta"], 6)) for r in rows}
+    jobs = [] if "eta_profile" in out else [
+        (label, x, int(2000 * SCALE), 2, e, None)
+        for e in ETA_GRID for label, x in seeds
+        if (label, round(e, 6)) not in done]
     if jobs:
         with ProcessPoolExecutor(max_workers=max(1, PARALLEL)) as pool:
             for fu in as_completed([pool.submit(_liver, j) for j in jobs]):
@@ -430,10 +450,13 @@ def main() -> None:
                 out["local_rows"] = list(have_l.values()) + part
                 dump(out)
             _sweep(todo_l, int(3000 * SCALE), 4, band=band, on_result=keep_l)
-        rec = min(out["local_rows"], key=lambda r: r["loss"])
+        kd_lo, kd_hi = TP.kd_sd_bracket()
+        allowed = [r for r in out["local_rows"]
+                   if kd_lo - 1e-6 <= r["kd_sd"] <= kd_hi + 1e-6]
+        rec = min(allowed, key=lambda r: r["loss"])
         free = min(basins, key=lambda r: r["loss"])
         out["local"] = blob(np.array(rec["theta"], float), rec["loss"],
-                            rec["eta"], 0.0)
+                            None, 0.0)
         out["local"]["liver"] = float(rec["loss"])
         out["local"]["runs"] = out["local_rows"]
         out["local"]["eta_free"] = float(free["eta"])
@@ -442,26 +465,41 @@ def main() -> None:
         print("liver-only inside the band  eta %.4f  %.4f  (free optimum %.4f at"
               " eta %.4f)" % (rec["eta"], rec["loss"], free["loss"],
                               free["eta"]), flush=True)
-    eta_new = float(out["local"]["eta"])
-
+    else:
+        kd_lo, kd_hi = TP.kd_sd_bracket()
+        allowed = [r for r in out["local_rows"]
+                   if kd_lo - 1e-6 <= r["kd_sd"] <= kd_hi + 1e-6]
+        if not allowed:
+            raise RuntimeError("no saved liver fit satisfies the kd_sd bracket")
+        expected = min(allowed, key=lambda r: r["loss"])
+        saved = out["local"]
+        if saved.get("eta_fixed") is not None:
+            raise RuntimeError("the banded liver fit is marked as eta-fixed")
+        if saved.get("theta") != expected["theta"]:
+            raise RuntimeError("the saved liver fit is not the cheapest feasible row")
+        eta = float(saved.get("eta", float("nan")))
+        if not band[0] <= eta <= band[1]:
+            raise RuntimeError("the saved liver fit is outside the burst eta band")
     if "joint" not in out:
+        with io.open("fit_joint.json", encoding="utf-8") as f:
+            eta_joint = json.load(f).get("eta_fixed")
         jobj = J.Joint(grp, c["tau"], c["nu"], 1.0, noise_tail=tail,
-                       eta_fixed=eta_new)
+                       eta_fixed=eta_joint, occ_margin=OCC_MARGIN)
         jobj.set_targets(tgt)
-        b = base(eta_new)
+        b = base(eta_joint)
         th_j, _ = F.load_json("fit_joint.json")
         th_l = np.array(out["local"]["theta"], float)
         cands = [("fit_joint.json", th_j), ("local", th_l)]
         with ProcessPoolExecutor(max_workers=min(2, max(1, PARALLEL))) as pool:
             res = list(pool.map(_joint,
-                                [(l, x, eta_new, SCALE) for l, x in cands]))
+                                [(l, x, eta_joint, band, SCALE) for l, x in cands]))
         for label, x0, x, f, hist, sec in res:
             print("joint from %-14s total %.4f -> %.4f  liver %.4f -> %.4f"
                   "  %s  (%.0f s)"
                   % (label, jobj(x0), f, b(x0), b(x),
                      [round(h, 3) for h in hist], sec), flush=True)
         label, x0, x, f, hist, sec = min(res, key=lambda r: r[3])
-        out["joint"] = blob(x, f, eta_new, 1.0)
+        out["joint"] = blob(x, f, eta_joint, 1.0)
         out["joint"]["liver"] = float(b(x))
         out["joint"]["start"] = label
         dump(out)
@@ -474,9 +512,9 @@ def main() -> None:
     rows = json.load(io.open("damping_scan.json", encoding="utf-8"))
     new = list(out.get("scan", []))
     seed = np.array(out["local"]["theta"], float)
-    jobs = [(i, r, seed, eta_new, SCALE) for i, r in enumerate(rows)
+    jobs = [(i, r, seed, band, SCALE) for i, r in enumerate(rows)
             if i >= len(new)]
-    done: dict[int, dict] = {}
+    done: dict[int, dict] = {i: r for i, r in enumerate(new)}
     if jobs:
         t0 = time.time()
         with ProcessPoolExecutor(max_workers=max(1, PARALLEL)) as pool:
@@ -502,47 +540,54 @@ def main() -> None:
     if os.environ.get("REFIT_JOINT_RETRY", "0") == "1":
         pinned = [r for r in new if r.get("eta_fixed") is not None]
         best = min(pinned, key=lambda r: r["liver"])
+        eta = best["eta_fixed"]
         jo = J.Joint(grp, c["tau"], c["nu"], 1.0, noise_tail=tail,
-                     eta_fixed=eta_new)
+                     eta_fixed=eta, occ_margin=OCC_MARGIN)
         jo.set_targets(tgt)
-        b = base(eta_new)
+        b = base(eta)
         x0 = np.array(best["theta"], float)
-        x0[ETA_SLOT] = eta_new
+        x0[ETA_SLOT] = eta
         t0 = time.time()
         x, f, hist = polish(jo, x0, int(4000 * SCALE), 6)
         x = np.array(x, float)
-        x[ETA_SLOT] = eta_new
-        d = J.damping(J.params(x, eta_new), grp)
+        x[ETA_SLOT] = eta
+        d = J.damping(J.params(x, eta), grp)
         print("joint retry from %s  total %.4f -> %.4f  liver %.4f  slope %.4f"
               "  %s  (%.0f s)"
               % (best["dir"], jo(x0), f, b(x), d["slope"],
                  [round(h, 3) for h in hist], time.time() - t0), flush=True)
         if f < out["joint"]["loss"]:
             was = out["joint"]["loss"]
-            out["joint"] = blob(x, f, eta_new, 1.0)
+            out["joint"] = blob(x, f, eta, 1.0)
             out["joint"]["liver"] = float(b(x))
             out["joint"]["retry_from"] = best["dir"]
             dump(out)
             print("            kept, replacing total %.4f" % was, flush=True)
 
     # A curve row can be promoted to the delivered point when the w = 1 polish
-    # does not land inside the damping band.  The row was polished on its own
-    # weight, so the record carries that weight and install_refit verifies the
-    # installed file on it rather than on w = 1.
+    # does not land inside the damping band.  REFIT_DELIVER_WEIGHT re-scores the
+    # selected theta under the delivery weight; the curve row's own weight is
+    # otherwise retained.
     want = os.environ.get("REFIT_DELIVER", "")
     if want:
         pick = [r for r in new if r.get("dir") == want]
         assert len(pick) == 1, [(r.get("dir"), r["tag"], r["weight"]) for r in new]
         r = pick[0]
-        b = base(r.get("eta_fixed"))
-        out["joint"] = blob(np.array(r["theta"], float), r["total"],
-                            r.get("eta_fixed"), r["weight"])
-        out["joint"]["liver"] = float(b(np.array(r["theta"], float)))
+        eta = r.get("eta_fixed")
+        weight = float(os.environ.get("REFIT_DELIVER_WEIGHT", r["weight"]))
+        th = np.array(r["theta"], float)
+        jo = J.Joint(grp, c["tau"], c["nu"], weight, noise_tail=tail,
+                     eta_fixed=eta, occ_margin=OCC_MARGIN)
+        jo.set_targets(tgt)
+        total = float(jo(th))
+        b = base(eta)
+        out["joint"] = blob(th, total, eta, weight)
+        out["joint"]["liver"] = float(b(th))
         out["joint"]["promoted_from"] = want
         dump(out)
         print("delivered point promoted from %s  w %.1f  liver %.4f  total %.4f"
               "  slope %.4f"
-              % (want, r["weight"], out["joint"]["liver"], r["total"],
+              % (want, weight, out["joint"]["liver"], total,
                  out["joint"]["damping"]["slope"]), flush=True)
 
     print("total elapsed %.0f s" % (time.time() - t00), flush=True)

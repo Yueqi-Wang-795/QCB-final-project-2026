@@ -39,7 +39,16 @@ def load():
 
 
 def r2_structure(Y: np.ndarray) -> dict:
-    """Median R^2 of the full, genome-only and size-only models."""
+    """Median R^2 of the full, genome-only and size-only models.
+
+    Two conventions are reported.  The centred one is what a regression R^2
+    normally means and is what the model has always been scored against.  The
+    uncentred one is the pipeline's own: genome_dilution/scripts/03 computes R^2
+    with respect to zero because the concentrations are relative to a reference
+    condition, which is why the same table gives 0.953 / 0.693 / 0.617 there and
+    0.916 / 0.460 / 0.341 here.  Only the centred row is a comparison, since both
+    sides of it use the same convention.
+    """
     X, _ = gdm.design_matrix()
     lv = X[:, 0]
     lp = X[:, 1]
@@ -47,20 +56,55 @@ def r2_structure(Y: np.ndarray) -> dict:
     scol = lv.reshape(-1, 1)
     Yc = Y - Y.mean(axis=1, keepdims=True)
     ss_tot = np.nansum(Yc**2, axis=1)
+    ss_tot0 = np.nansum(np.asarray(Y, float) ** 2, axis=1)
 
-    def r2(design):
+    def r2(design, tot):
         beta, *_ = np.linalg.lstsq(design, Y.T, rcond=None)
         res = Y - (design @ beta).T
-        return 1.0 - np.nansum(res**2, axis=1) / np.where(ss_tot > 0, ss_tot, np.nan)
+        return 1.0 - np.nansum(res**2, axis=1) / np.where(tot > 0, tot, np.nan)
 
-    full = r2(X)
-    gen = r2(gcol)
-    siz = r2(scol)
+    full = r2(X, ss_tot)
+    gen = r2(gcol, ss_tot)
+    siz = r2(scol, ss_tot)
+    full0 = r2(X, ss_tot0)
+    gen0 = r2(gcol, ss_tot0)
+    siz0 = r2(scol, ss_tot0)
     return {
         "r2_full_median": float(np.nanmedian(full)),
         "r2_genome_median": float(np.nanmedian(gen)),
         "r2_size_median": float(np.nanmedian(siz)),
         "genome_wins": float(np.nanmean(gen > siz)),
+        "r2_full_median_unc": float(np.nanmedian(full0)),
+        "r2_genome_median_unc": float(np.nanmedian(gen0)),
+        "r2_size_median_unc": float(np.nanmedian(siz0)),
+        "genome_wins_unc": float(np.nanmean(gen0 > siz0)),
+    }
+
+
+def cross_prediction(log2c: np.ndarray) -> dict:
+    """Fig. 1e,f of Lanz 2024, stated as three spreads and one mirror correlation.
+
+    Small 2n (775 fL) and small 4n (1514 fL) differ twofold in volume and have
+    almost the same genome concentration, 1/775 against 2/1514, while small 4n
+    (1514 fL) and large 2n (1677 fL) have almost the same volume and a 2.215-fold
+    different genome concentration.  If the ploidy-to-size ratio drives the
+    proteome, the first contrast must be narrow and the second wide, and the
+    second must be the mirror image of the 2n size contrast.
+    """
+    Y = np.asarray(log2c, float)
+    c1 = Y[:, 1]                      # large 2n / small 2n, volume x2.164
+    c3 = Y[:, 2]                      # small 4n / small 2n, volume x1.954
+    d = c3 - c1                       # small 4n / large 2n, volume x0.903
+    ok = np.isfinite(c1) & np.isfinite(c3)
+    c1, c3, d = c1[ok], c3[ok], d[ok]
+    return {
+        "xp_sd_c1": float(np.std(c1, ddof=1)),
+        "xp_sd_c3": float(np.std(c3, ddof=1)),
+        "xp_sd_same_size": float(np.std(d, ddof=1)),
+        "xp_mirror_corr": float(np.corrcoef(d, c1)[0, 1]),
+        "xp_mirror_slope": float(np.polyfit(c1, d, 1)[0]),
+        "xp_mean_c3": float(c3.mean()),
+        "xp_mean_same_size": float(d.mean()),
     }
 
 
@@ -150,6 +194,7 @@ def model_stats(par: Params, group: np.ndarray, tau, nu, seed: int,
         }
     out.update(r2_structure(Yn))
     out.update(collapse_slope(a, gamma))
+    out.update(cross_prediction(Yn))
     return out, e, g
 
 
@@ -296,12 +341,14 @@ def cross_axis_transfer(par: Params, group: np.ndarray, tau: np.ndarray,
     """Predict the 4n size response without assigning a per-gene parameter.
 
     cross_axis fails because it asks the wrong question.  It tries to read a
-    gene's promoter threshold off its 2n size response, but the model says the
-    2n response is only 88% promoter - the rest is the gene's own ribosome
-    occupancy and degradation elasticity, neither of which the calibration is
-    allowed to touch.  The threshold is therefore not identified, and the
-    misspecification variance the scan needs to make the shrinkage work is 24
-    times the measurement variance.
+    gene's promoter threshold off its 2n size response, but at the delivered
+    point the noise-free 2n contrast correlates with the promoter threshold at
+    only r = 0.837, so the threshold explains 70% of its variance and the rest
+    is the gene's own ribosome occupancy, degradation elasticity, demand and
+    copy number, none of which the calibration is allowed to touch.  The
+    threshold is therefore not identified, and the extra misspecification
+    variance the scan adds cannot rescue it - at the right end of the grid the
+    4n rmse is still 1.48 times the zero model's.
 
     The model's own noise-free 2n-to-4n map does not need the threshold.  It is
     a per-class straight line
@@ -388,7 +435,7 @@ def amplification(par: Params, group: np.ndarray, tau, nu, df: pd.DataFrame,
     observation.
     """
     X, _ = gdm.design_matrix()
-    span = float(np.log(gdm.R_SIZE_4N / (X[1, 0] - X[0, 0])))
+    span = float(np.log((X[3, 0] - X[2, 0]) / (X[1, 0] - X[0, 0])))
 
     def amp(c1, c2):
         return float(np.log(c2.std(ddof=1) / c1.std(ddof=1)) - span)
@@ -452,6 +499,7 @@ def report(par: Params, n_rep: int = 48) -> dict:
     tgt.update(resid_rms_stats(obs))
     tgt.update(r2_structure(obs))
     tgt.update(collapse_slope(a, g))
+    tgt.update(cross_prediction(obs))
 
     tail = nm["noise_tail"]
     reps = [model_stats(par, group, nm["tau"], nm["nu"], 1000 + i, tail)[0]
@@ -499,7 +547,7 @@ def main(path: str = "fit_local.json"):
 
     d, m = rep["data"], rep["model"]
     print("=" * 78)
-    print("FITTED (35 aggregate statistics, 21 parameters)")
+    print("FITTED (35 aggregate statistics, 23 parameters)")
     print("%-28s %10s %10s %8s" % ("statistic", "data", "model", "z"))
     for k in FITTED:
         z = (m[k] - d[k]) / (0.02 if "mean" in k or "sd" in k else 0.04)
@@ -519,6 +567,11 @@ def main(path: str = "fit_local.json"):
               "r2_size_median", "genome_wins", "slope_b_on_minus_a",
               "i_sd", "corr_c1_c2", "corr_c1_c3", "corr_c2_c3",
               "resid_rms_median"]:
+        print("%-28s %10.4f %10.4f" % (k, d[k], m[k]))
+    print("the same R^2 with the total sum of squares taken about zero, which is")
+    print("the convention of genome_dilution/scripts/03 and of the published table")
+    for k in ["r2_full_median_unc", "r2_genome_median_unc", "r2_size_median_unc",
+              "genome_wins_unc"]:
         print("%-28s %10.4f %10.4f" % (k, d[k], m[k]))
     print("interaction tail shape (quartiles of |interaction| itself - a shape")
     print("check only: the residual space is one-dimensional and is the interaction)")
@@ -542,14 +595,29 @@ def main(path: str = "fit_local.json"):
               % (name, d["group"][name]["a_mean"], m["group"][name]["a_mean"],
                  d["group"][name]["a_sd"], m["group"][name]["a_sd"]))
     print("=" * 78)
+    print("CROSS-PREDICTION (Fig. 1e,f: same genome concentration, different size)")
+    print("  %-46s %10s %10s" % ("", "data", "model"))
+    for k, lab in (("xp_sd_c1", "sd 2n large / 2n small (G /2.164)"),
+                   ("xp_sd_c3", "sd 4n small / 2n small (G x1.024)"),
+                   ("xp_sd_same_size", "sd 4n small / 2n large (G x2.215)"),
+                   ("xp_mirror_corr", "corr of the last with the 2n size contrast"),
+                   ("xp_mirror_slope", "slope of the last on the 2n size contrast"),
+                   ("xp_mean_c3", "mean 4n small / 2n small"),
+                   ("xp_mean_same_size", "mean 4n small / 2n large")):
+        print("  %-46s %10.4f %10.4f" % (lab, d[k], m[k]))
+    print("  the same-genome-concentration contrast is the narrow one and the")
+    print("  same-size contrast is the wide one, and the wide one is the mirror")
+    print("  image of the 2n size contrast")
+    print("=" * 78)
     print("SIZE-RESPONSE AMPLIFICATION BY PLOIDY (distributional, no calibration)")
     am = m["amplification"]
     print("  4n/2n spread ratio per unit log2 volume: data %.3f  model %.3f"
           % (np.exp(am["amp_obs"]), np.exp(am["amp_model"])))
     print("  sd of the size contrast: data c1 %.4f c2 %.4f | model c1 %.4f c2 %.4f"
           % (am["sd_c1_obs"], am["sd_c2_obs"], am["sd_c1_model"], am["sd_c2_model"]))
-    print("  the mechanism reproduces the amplification without any per-gene fit;")
-    print("  what it cannot do is assign a threshold to an individual gene")
+    print("  the mechanism gets the direction of the amplification without any")
+    print("  per-gene fit and only a part of its size; what it cannot do is")
+    print("  assign a threshold to an individual gene")
     print("=" * 78)
     print("CROSS-AXIS OUT-OF-SAMPLE (calibrate on 2n, predict 4n)")
     for label, key in (("maximum likelihood", "cross_axis"),

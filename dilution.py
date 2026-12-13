@@ -16,8 +16,8 @@ TOTAL turnover, so the term is not optional:
 
     slope_i = ... - f_i kd_i - (1 - f_i) k_mu,   f_i = delta_i / (delta_i + mu)
 
-with f_i the degradation fraction, 0.72 for the median mRNA and below 0.5 for
-the median protein.  gdm.steady carries the term (varrho_m and varrho_p, both
+with f_i the degradation fraction, 0.75 for the median mRNA and 0 for the
+median protein.  gdm.steady carries the term (varrho_m and varrho_p, both
 zero by default) and this script evaluates it with the measured half-lives.
 
 Three things are computed.
@@ -27,16 +27,21 @@ Three things are computed.
    model uses.
 
 2. The model with the term off and on, over the RPE-1 volume range and growth
-   ratio, in both the absolute and the data's normalised convention.
+   ratio, in both the absolute and the data's normalised convention.  The term
+   divides out of the normalised means but not out of the damping triple, which
+   it moves by more than the tolerance the damping target carries.  That gap is
+   the protein degradation channel and it closes when kl_sd = 0.
 
 3. The growth channel the term does not cover.  The pools' own response to a
    growth difference is calibrated on rapamycin, where only the products
    alpha_g log2 g, beta_g log2 g and sd_xi log2 g are identified and the split
-   between an elasticity and the dose is arbitrary.  RPE-1's growth difference
-   is a factor 0.37 of the dose the calibration converged to, so transferring it
-   is an extrapolation, and carried through linearly it injects an mRNA slope
-   spread far outside the measurement.  That is why the delivered RPE-1 and yeast
-   predictions are made at fixed growth rate.
+   between an elasticity and the dose is arbitrary.  Carrying the channel to
+   RPE-1's growth difference scales those products by the ratio of the two
+   doses, and that ratio is a free choice of the fit rather than an
+   extrapolation distance.  The transfer still has to assume the response is
+   linear in the log growth rate, and carried through linearly it injects an
+   mRNA slope spread outside the measurement.  That is why the delivered RPE-1
+   and yeast predictions are made at fixed growth rate.
 """
 from __future__ import annotations
 
@@ -105,16 +110,17 @@ def growth_channel(par: gdm.Params, group: np.ndarray, n_rep: int = 4,
 
     The rapamycin calibration identifies three products against four statistics,
     so the split between the elasticities and the dose is a flat direction of
-    the fit.  The transfer to RPE-1 therefore has to assume the response is a
-    power law in the growth rate over a range 4.3 times wider than the one the
-    products were measured at, and the script reports what that assumption
-    costs.
+    the fit.  The products carried to RPE-1's growth ratio are the rapamycin
+    products times the ratio of the two doses, which is a free choice of the fit
+    and not an extrapolation distance.  The transfer still has to assume the
+    response is linear in the log growth rate, and the script reports what that
+    assumption costs at the split the fit lands on.
     """
     import rapamycin_test as P
 
     meas = P.measured()
     genes = P.draw_set(par, group, n_rep, seed)
-    res = P.fit_channel(par, genes, meas, "rapa48")
+    res = P.fit_channel(par, genes, meas, "fig6c_rapa48")
     dose = res["dose_log2"]
     scale = float(np.log2(GROWTH) / dose)
     par2 = gdm.copy_params(par, alpha_g=res["alpha_g"], beta_g=res["beta_g"],
@@ -142,11 +148,16 @@ def main(path: str = "fit_joint.json"):
     off = R.predicted(par, group, RPE1_RATIO)
     on = R.predicted(par, group, RPE1_RATIO, growth=GROWTH,
                      varrho_m=hl["mrna"]["varrho"], varrho_p=hl["prot"]["varrho"])
+    flat = gdm.copy_params(par, kl_sd=0.0)
+    off0 = R.predicted(flat, group, RPE1_RATIO)
+    on0 = R.predicted(flat, group, RPE1_RATIO, growth=GROWTH,
+                      varrho_m=hl["mrna"]["varrho"], varrho_p=hl["prot"]["varrho"])
     gc = growth_channel(par, group)
     rep = {"k_mu": K_MU, "growth_ratio": GROWTH, "halflife": {
                k: {kk: vv for kk, vv in v.items() if kk != "varrho"}
                for k, v in hl.items() if isinstance(v, dict)},
            "off": off, "on": on, "measured": meas,
+           "kl_sd_zero": {"off": off0["damping"], "on": on0["damping"]},
            "growth_channel": {k: v for k, v in gc.items() if k != "pred"}}
     rep["growth_channel"]["pred"] = gc["pred"]
     rep["growth_channel"]["pred_dilution_only"] = gc["pred_dilution_only"]
@@ -197,16 +208,21 @@ def main(path: str = "fit_joint.json"):
     print("%-26s %+9.4f %9s %+9.4f %9s %9.4f"
           % ("data", meas["mrna"]["mean"], "", meas["prot_g1"]["mean"], "",
              meas["damping_g1"]["corr_true"]))
-    print("   the term moves the normalised means by %.4f and %.4f, the damping"
-          % (on["tpm"]["mean"] - off["tpm"]["mean"],
-             on["tmt"]["mean"] - off["tmt"]["mean"]))
-    print("   slope by %+.4f, the correlation by %+.4f and the spread ratio by %+.4f,"
-          % (on["damping"]["slope"] - off["damping"]["slope"],
-             on["damping"]["corr"] - off["damping"]["corr"],
+    print("   the term divides out of the normalised means, which move by %.4f"
+          % (on["tpm"]["mean"] - off["tpm"]["mean"]))
+    print("   and %.4f, but not out of the damping: the slope moves by %+.4f,"
+          % (on["tmt"]["mean"] - off["tmt"]["mean"],
+             on["damping"]["slope"] - off["damping"]["slope"]))
+    print("   the correlation by %+.4f and the spread ratio by %+.4f, the first two"
+          % (on["damping"]["corr"] - off["damping"]["corr"],
              on["damping"]["sd_ratio"] - off["damping"]["sd_ratio"]))
-    print("   every one of them inside the %.3f tolerance the damping target carries"
+    print("   outside the %.3f tolerance the damping target carries"
           % 0.025)
-    print("   and inside the measurement error of the published slopes")
+    print("   the gap is the protein degradation channel: at kl_sd = 0 the same"
+          " comparison")
+    print("   moves the slope by %+.4f and the correlation by %+.4f"
+          % (on0["damping"]["slope"] - off0["damping"]["slope"],
+             on0["damping"]["corr"] - off0["damping"]["corr"]))
 
     print("=" * 78)
     print("3. THE GROWTH CHANNEL THE TERM DOES NOT COVER")
@@ -214,8 +230,9 @@ def main(path: str = "fit_joint.json"):
           % gc["dose_log2"])
     for k, v in gc["products"].items():
         print("     %-16s %+.4f" % (k, v))
-    print("   RPE-1's growth difference is %.4f, a factor %.2f further out"
+    print("   RPE-1's growth difference is %.4f, which is %.2f of that dose; the"
           % (np.log2(GROWTH), gc["scale"]))
+    print("   dose is a flat direction of the fit, so the ratio is not a distance")
     for k, v in gc["at_rpe1"].items():
         print("     %-16s %+.4f" % (k, v))
     p = gc["pred"]

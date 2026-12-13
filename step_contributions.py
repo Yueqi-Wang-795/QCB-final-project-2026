@@ -55,7 +55,6 @@ N_DRAW = 24
 SEED = 20261207
 RPE1_RATIO = 3342.0 / 1541.0
 DATA_DIR = os.environ.get("GD_RPE1_OUT", "data")
-OUT = "step_contributions.json"
 
 STEPS = ("dosage", "transcription", "translation", "mrna_deg", "prot_deg",
          "dilution")
@@ -122,7 +121,7 @@ def check_decomposition(par: gdm.Params, g: gdm.Genes) -> None:
 
 
 def model_liver(par: gdm.Params, group: np.ndarray, n_draw: int = N_DRAW,
-                seed: int = SEED) -> dict:
+                seed: int = SEED, rpe1_only: bool = False) -> dict:
     """Per-class P/V exponent, split by step, over the four liver populations."""
     acc = {c: {k: [] for k in STEPS} for c in CLASSES}
     acc_tot = {c: [] for c in CLASSES}
@@ -134,20 +133,21 @@ def model_liver(par: gdm.Params, group: np.ndarray, n_draw: int = N_DRAW,
         g = gdm.draw_genes(par, group, rng)
         ref = gdm.reference_state(par, g)
         base = gdm.steady(par, g, 1.0, 1.0, ref)
-        cols = {k: np.zeros((g.n, 4)) for k in STEPS}
-        for j, (v_tilde, s) in enumerate(zip(LIVER_V / V0, LIVER_P / P0)):
-            pc, _ = pieces(par, g, float(v_tilde), float(s), ref, base)
-            for k in STEPS:
-                cols[k][:, j] = pc[k]
-        ks = {k: pv_exponent(cols[k]) for k in STEPS}
-        tot = sum(ks[k] for k in STEPS)
-        for c in CLASSES:
-            m = g.group == c
-            if not m.any():
-                continue
-            for k in STEPS:
-                acc[c][k].append(ks[k][m])
-            acc_tot[c].append(tot[m])
+        if not rpe1_only:
+            cols = {k: np.zeros((g.n, 4)) for k in STEPS}
+            for j, (v_tilde, s) in enumerate(zip(LIVER_V / V0, LIVER_P / P0)):
+                pc, _ = pieces(par, g, float(v_tilde), float(s), ref, base)
+                for k in STEPS:
+                    cols[k][:, j] = pc[k]
+            ks = {k: pv_exponent(cols[k]) for k in STEPS}
+            tot = sum(ks[k] for k in STEPS)
+            for c in CLASSES:
+                m = g.group == c
+                if not m.any():
+                    continue
+                for k in STEPS:
+                    acc[c][k].append(ks[k][m])
+                acc_tot[c].append(tot[m])
         # the RPE-1 volume range, same genes, no ploidy change
         pc1, pm1 = pieces(par, g, 1.0, 1.0, ref, base)
         pc2, pm2 = pieces(par, g, RPE1_RATIO, 1.0, ref, base)
@@ -168,6 +168,13 @@ def model_liver(par: gdm.Params, group: np.ndarray, n_draw: int = N_DRAW,
         acc_rpe["kd"].append(g.kd[free])
         acc_rpe["kl"].append(g.kl[free])
         acc_rpe["group"].append(g.group[free])
+
+    rpe = {k: np.concatenate(v) for k, v in acc_rpe.items()
+           if k not in ("m_steps", "a_steps")}
+    for name, keys in (("m_steps", MRNA_STEPS), ("a_steps", STEPS)):
+        rpe[name] = {k: np.concatenate(acc_rpe[name][k]) for k in keys}
+    if rpe1_only:
+        return {"rpe1": rpe}
 
     out = {}
     for c in CLASSES:
@@ -192,10 +199,6 @@ def model_liver(par: gdm.Params, group: np.ndarray, n_draw: int = N_DRAW,
     between = sum(int((allg == c).sum()) * (allk[allg == c].mean() - grand) ** 2
                   for c in CLASSES)
     out["_vartheta2_class"] = float(between / ((allk - grand) ** 2).sum())
-    rpe = {k: np.concatenate(v) for k, v in acc_rpe.items()
-           if k not in ("m_steps", "a_steps")}
-    for name, keys in (("m_steps", MRNA_STEPS), ("a_steps", STEPS)):
-        rpe[name] = {k: np.concatenate(acc_rpe[name][k]) for k in keys}
     return {"classes": out, "rpe1": rpe}
 
 
@@ -434,7 +437,8 @@ def main(path: str = "fit_joint.json") -> None:
     rep = {"params_from": path, "eta": float(par.eta),
            "model_liver": mod["classes"], "model_observed": obs,
            "data_liver": dl, "rpe1": part}
-    with open(OUT, "w") as f:
+    stem = os.path.splitext(os.path.basename(path))[0].replace("fit_", "")
+    with open("step_contributions_%s.json" % stem, "w") as f:
         json.dump(rep, f, indent=1, default=float)
 
     print("P/V exponent k = sum over steps, no-intercept regression on log2(P/V)")

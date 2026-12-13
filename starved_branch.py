@@ -13,7 +13,8 @@ actually delivered and not at the one the branch was first found near.
 
 Both guards are switched off here - the cap is lifted and the occupancy term is
 made unreachable - and the objective is re-optimised from two starts: the
-delivered point, and the starved point an earlier unguarded scan left in res4_w8.
+delivered point, and the starved point recorded in starved_seed.json, the last
+row of an earlier unguarded scan.
 The parameter bounds stay, so sd_lnk still cannot leave [0.05, 3] and psi still
 cannot leave [0.2, 50]; the starved branch is the one that pushes psi to 50.
 
@@ -35,7 +36,7 @@ import fit_joint as J
 ETA_SLOT = 14
 PASSES = 4
 MAXFEV = 3000
-STARVED = "res4_w8/damping_scan_w8.json"
+STARVED = "starved_seed.json"
 OUT = "starved_branch.json"
 
 
@@ -91,7 +92,7 @@ def main(path: str = "fit_joint.json") -> None:
     seeds = [("delivered", th0)]
     if os.path.exists(STARVED):
         with io.open(STARVED, encoding="utf-8") as f:
-            row = json.load(f)[-1]
+            row = json.load(f)
         # that scan predates layout 7, so its vector is one slot short
         seeds.append(("starved", np.array(F.migrate_theta(row["theta"],
                                                           row.get("layout")),

@@ -27,7 +27,7 @@ import pandas as pd
 from scipy import stats
 from scipy.optimize import differential_evolution
 
-from gdm import LIVER_NAMES, LIVER_P, LIVER_V, R_SIZE_4N, V0, design_matrix
+from gdm import R_SIZE_4N, design_matrix
 
 DATA = os.environ.get(
     "GD_DATA", "../genome_dilution/data/processed/hepatocyte_exponents.csv"

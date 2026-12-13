@@ -19,8 +19,6 @@ import numpy as np
 
 import fit as F
 import fit_joint as J
-import gdm
-import targets as T
 
 OUT = "fit_joint_means.json"
 

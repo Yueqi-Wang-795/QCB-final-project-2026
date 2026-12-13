@@ -1,0 +1,20 @@
+backed up fit_local.json
+backed up fit_joint.json
+backed up damping_scan.json
+fit_local.json   loss 4.3613  eta 1.0062
+fit_joint.json   liver 4.4883  total 4.4884  eta_fixed None  slope 0.5833
+damping_scan.json 13 rows
+  free       w   0.5  liver  4.5039  total  4.5072  slope 0.5816  eta_fixed None
+  free       w   1.0  liver  4.5065  total  4.5124  slope 0.5817  eta_fixed None
+  free       w   2.0  liver  4.5058  total  4.5173  slope 0.5817  eta_fixed None
+  free       w   4.0  liver  4.5181  total  4.5210  slope 0.5829  eta_fixed None
+  free       w   8.0  liver  4.4883  total  4.4893  slope 0.5833  eta_fixed None
+  free       w  16.0  liver  4.5055  total  4.5066  slope 0.5834  eta_fixed None
+  pinned     w   0.5  liver  4.4972  total  4.4983  slope 0.5824  eta_fixed 1.0
+  pinned     w   1.0  liver  4.4760  total  4.4779  slope 0.5825  eta_fixed 1.0
+  pinned     w   2.0  liver  4.5069  total  4.5077  slope 0.5831  eta_fixed 1.0
+  pinned     w   4.0  liver  4.4943  total  4.4949  slope 0.5833  eta_fixed 1.0
+  pinned     w   8.0  liver  4.5045  total  4.5050  slope 0.5834  eta_fixed 1.0
+  pinned     w  16.0  liver  4.5019  total  4.5019  slope 0.5836  eta_fixed 1.0
+  delivered  w   1.0  liver  4.4883  total  4.4884  slope 0.5833  eta_fixed None
+verified: the installed files reproduce all 15 recorded liver losses

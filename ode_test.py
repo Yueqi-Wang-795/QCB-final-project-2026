@@ -248,8 +248,17 @@ def measured_timecourse() -> dict:
     return out
 
 
-def _mrna_ss(st: dict, g: gdm.Genes, v_tilde: float) -> np.ndarray:
-    return st["theta"] * v_tilde ** (-1.0 - g.kd)
+def _mrna_ss(st: dict, ref: dict) -> np.ndarray:
+    """The closed-form mRNA concentration in the integrator's units.
+
+    gdm.steady's m_tilde is relative to each gene's own reference, and the
+    integrator's molecule numbers carry the per-gene constant 1/theta0, so the
+    two differ by that factor and nothing else.  Writing the closed form as
+    theta*v_tilde^(-1-kd) instead drops the initiation factor
+    init = (x/x0)^eta, which is the machinery-pool response and carries 1.06 of
+    the 1.15 that the mRNA size slope holds.
+    """
+    return st["m_tilde"] / ref["theta0"]
 
 
 def _lag(traj: np.ndarray, ss: np.ndarray, traj0: np.ndarray, ss0: np.ndarray,
@@ -302,8 +311,8 @@ def timecourse(par: Params, g: gdm.Genes, rates: D.Rates,
         rec = {"v_tilde_small": vs, "v_tilde_large": vl}
         for mod, key in (("mrna", "m_tilde"), ("prot", "p_tilde")):
             if mod == "mrna":
-                s0, sa, sb = (_mrna_ss(ss0, g, v0), _mrna_ss(ss_s, g, vs),
-                              _mrna_ss(ss_l, g, vl))
+                s0, sa, sb = (_mrna_ss(ss0, ref), _mrna_ss(ss_s, ref),
+                              _mrna_ss(ss_l, ref))
             else:
                 s0, sa, sb = ss0["p_tilde"], ss_s["p_tilde"], ss_l["p_tilde"]
             traj = np.log2(res["large"][key][:, j]) - np.log2(res["small"][key][:, j])
@@ -311,11 +320,9 @@ def timecourse(par: Params, g: gdm.Genes, rates: D.Rates,
             ua = res["large"][key][:, j] / np.nansum(res["large"][key][:, j])
             ub = res["small"][key][:, j] / np.nansum(res["small"][key][:, j])
             rec[f"{mod}_slope_tpm"] = (np.log2(ua) - np.log2(ub)) / dl
-            rec[f"{mod}_slope_steady"] = (np.log2(sa) - np.log2(sb)) / dl
+            rec[f"{mod}_slope_steady"] = (np.log2(sb) - np.log2(sa)) / dl
             for line, ss in (("small", ss_s), ("large", ss_l)):
-                sline = _mrna_ss(ss, g, vs if line == "small" else vl)
-                if mod == "prot":
-                    sline = ss["p_tilde"]
+                sline = _mrna_ss(ss, ref) if mod == "mrna" else ss["p_tilde"]
                 rec[f"{mod}_{line}"] = _lag(res[line][key][:, j], sline,
                                             res[line][key][:, 0], s0)
         out[day] = rec
@@ -343,7 +350,8 @@ def main(path: str = "fit_local.json", seed: int = 3):
                                       else vv)
                                    for kk, vv in v.items()}
                           for k, v in tc.items() if isinstance(k, int)}}
-    with open("ode_test.json", "w") as f:
+    stem = os.path.splitext(os.path.basename(path))[0].replace("fit_", "")
+    with open("ode_test_%s.json" % stem, "w") as f:
         json.dump(rep, f, indent=1,
                   default=lambda o: o.tolist() if isinstance(o, np.ndarray)
                   else float(o))
@@ -371,7 +379,7 @@ def main(path: str = "fit_local.json", seed: int = 3):
     print("%-8s %12s %12s %10s %18s"
           % ("pool", "median T50", "expected", "ratio", "ratio 5-95%"))
     for k, lab in (("mrna", "mRNA"), ("prot", "protein")):
-        print("%-8s %12.2f %12.2f %10.3f %10.3f-%-7.3f"
+        print("%-8s %12.2f %12.2f %10.3f %10.3f-%.3f"
               % (lab, rel[k]["t50_median"], rel[k]["t50_expected_median"],
                  rel[k]["ratio_median"], rel[k]["ratio_q05"], rel[k]["ratio_q95"]))
     print("   the rates are measured half-lives, so a ratio of 1 is a check on")
@@ -415,7 +423,12 @@ def main(path: str = "fit_local.json", seed: int = 3):
         print("%-5d %10.3f %10.3f %10.3f %10.3f"
               % (day, r["mrna_small"]["complete"], r["mrna_large"]["complete"],
                  r["prot_small"]["complete"], r["prot_large"]["complete"]))
-    print("   mRNA (T50 4.75 h) is within %.3f log2 of its steady state by day 5;"
+    peak = max(((day, abs(tc[day]["mrna_small"]["residual"]),
+                 abs(tc[day]["mrna_large"]["residual"])) for day in (1, 2, 3, 4, 5)),
+               key=lambda kv: max(kv[1], kv[2]))
+    print("   mRNA (T50 4.75 h) lags most on day %d, %.3f log2 from its steady"
+          % (peak[0], max(peak[1], peak[2])))
+    print("   state, and is within %.3f log2 of it by day 5;"
           % max(abs(tc[5]["mrna_small"]["residual"]),
                 abs(tc[5]["mrna_large"]["residual"])))
     worst = max(("small", tc[5]["prot_small"]["residual"]),
