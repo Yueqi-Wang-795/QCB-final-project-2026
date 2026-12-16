@@ -1,119 +1,9 @@
-"""Does the liver 2x2 leave room for the measured mRNA -> protein damping?
+"""Fit liver summaries and one damping term.
 
-The liver calibration is proteomics only, so it never sees the relation between
-a gene's mRNA size response and its protein size response.  That relation is
-measured in two independent datasets - human RPE-1 (Cell Reports 2026) and
-yeast (Lanz 2024) - and both say the protein response is a damped version of the
-mRNA response.  On the matched gene sets, with the measurement error removed
-from both variables:
-
-    RPE-1 G1  slope 0.596  corr 0.941  sd_m 0.326  sd_p 0.207  ratio 0.634
-    RPE-1 G2  slope 0.548  corr 0.952  sd_m 0.326  sd_p 0.188  ratio 0.576
-    yeast     slope 0.571  corr 0.643  sd_m 0.284  sd_p 0.252  ratio 0.889
-
-and the three numbers of each row obey slope = corr * ratio exactly.
-
-The liver-only fit gives slope 1.054, corr 0.975, sd_m 0.281, sd_p 0.304: the
-protein response is *larger* than the mRNA response, the opposite of both
-datasets.  This driver adds the damping slope as one extra term with a variable
-weight and traces what the liver loses, so the choice between "fit the liver"
-and "reproduce the damping" is made on numbers rather than on taste.
-
-The lever, and what it costs
-----------------------------
-
-The protein and mRNA concentrations differ only by the ribosome occupancy and
-by the protein turnover exponent, p_tilde = m_tilde * rho * v_tilde^(-kl), so the ribosome channel
-of the damping is exactly the volume slope of the occupancy,
-
-    d_i = a_i - mslope_i = d log2 rho_i / d log2 V - kl.
-
-With the liver optimum's parameters that slope has a spread of 0.070 against an
-mRNA spread of 0.281, and the ratio sd_p / sd_m cannot fall: writing a = ms + d
-is an identity for any model, so
-
-    sd(a)^2 = sd(ms)^2 + sd(d)^2 + 2 r sd(ms) sd(d)  >=  sd(ms)^2 (1 - r^2),
-
-with r = corr(ms, d), and the measured sd_p / sd_m = 0.634 needs |r| >= 0.774
-while the liver optimum has r = +0.22.  See
-test_damping_is_a_constraint_on_a_correlation_not_on_an_elasticity.
-
-What buys the missing channel is ribosome self-competition, kappa.  At the liver
-optimum kappa = 0.0012, which is off; at kappa = 1 each gene's occupancy
-responds to its own mRNA level and the channel spread grows from 0.070 to 0.101.
-Held at the liver optimum's other parameters, kappa = 1 takes the slope from
-1.054 to 0.718 and leaves sd_m untouched, so it is the right lever - but it
-costs the liver 785 of loss on its own, so the damping is a joint re-fit and not
-a one-parameter switch.  See
-test_ribosome_self_competition_is_the_lever_behind_the_damping.
-
-Two things are settled before the scan starts.  eta is a real lever but a narrow
-one: the mRNA size slope is X_v (eta + n u_i) - 1 - kd_i, in which eta is a
-constant across genes, and at the reference state the initiation factor
-(x/x0)^eta is one, so the promoter and ribosome occupancies are eta-blind there
-and so is the spread of the mRNA response.  Its only route into the damping slope
-is the volume elasticity Y_v of the free ribosome pool, whose load carries
-sum_j M_j rho_j ((eta + n u_j) X_v - kd_j); lowering eta from 0.960 to 0 at the
-liver optimum's parameters moves the slope from 1.054 to 0.941, a quarter of the
-way to the target.  See
-test_eta_reaches_the_damping_only_through_the_ribosome_pool.  And the gap is not
-a free direction: the protein size-response spread is one model quantity and the
-liver data demand 0.3215 where RPE-1 has 0.2271 on the full set and 0.207 on the
-matched set, a factor 1.4 to 1.6 that no parameter vector can reconcile, see
-test_liver_and_rpe1_size_response_spread_are_the_same_model_quantity.
-
-eta is nevertheless pinned, because it is measured.  burst / ON is exactly eta -
-the elasticity of an ON promoter's initiation rate with respect to free
-machinery - and it is free of the unknown nuclear-to-cell volume exponent.
-RAB7A gives 0.875, and the same ratio inside each of its three replicates gives
-0.916, 0.864 and 0.843, a between-replicate spread of 0.038 that is tighter than
-the 0.089 delta-method error of the pooled fit; RHOA's two replicates give 1.091
-and 0.862.  The liver calibration gives 0.960, inside that spread.  Left free,
-the damping term pulls eta to 0.07-0.15, which every one of the five estimates
-excludes at more than 8 sigma, so the seventh argument pins it at the liver value
-and the damping has to be bought with the other levers.  See
-test_the_burst_eta_is_a_replicate_level_measurement_not_a_single_fit and
-test_the_damping_term_pulls_eta_away_from_the_burst_measurement.
-
-Two guards keep the scan inside the model.  sd_lnk is capped at 2, because left
-unbounded the optimiser reaches the damping by sending it to 14, which makes the
-ribosome occupancy bimodal - at the w = 1 solution of an early scan 41% of genes
-sat above rho = 0.9 and 46% below 0.1 - and that is not a ribosome occupancy
-distribution.  The occupancy guard states the same rule on the distribution
-itself: rho is the fraction of a gene's mRNAs that is being translated, so the
-middle band 0.1 <= rho <= 0.9 has to dominate both tails.  It is what stops the
-starved branch, where psi sits at its upper bound 50 and 90% of genes have under
-10% of their mRNAs translated; that branch reaches the damping at a liver loss
-of 7.8-11.2, cheaper than the admissible solution, and it is not a ribosome
-occupancy distribution.  See
-test_the_occupancy_guard_separates_the_two_damping_solutions.
-
-The two guards are not the only bounds the solution sits on.  kappa = 1 is the
-upper bound of the ribosome self-competition, and it is also where the liver loss
-is minimal and where the occupancy's middle band is widest along the kappa sweep,
-so the endpoint is a property of the occupancy distribution rather than an
-arbitrary cap.  See
-test_the_kappa_endpoint_is_the_peak_of_the_occupancy_distribution.
-
-main() takes a number of starts per weight as its fifth argument and keeps the
-best one, printing every start's total so a stalled run is visible rather than
-silent.  Each start is Powell restarted from its own output, and a pass that
-fails to improve does not end the run: the next rebuild of the direction set
-routinely finds several units, so a start only stops after two consecutive
-passes without improvement or after the eighth pass.  A single pass stalls
-badly - at w = 1 the three starts of one run returned totals of 18.3, 42.7 and
-70.1.  A sixth argument seeds the whole curve from a previous scan's best point,
-so a weight whose own run stalled is not reported as the trade-off, and the
-eighth sets the pass budget:
-
-    python fit_joint.py fit_local.json 0.5,1,2,4,8,16 4000 bounded 4
-    python fit_joint.py fit_local.json 0.5,1,2,4,8,16 4000 bounded 4 seed.json 0.960 8
-
-The extra term is evaluated on the same gene draw and the same volume range as
-rpe1_test.py, so it is exactly the quantity that test reports.  When eta is
-pinned, the reported liver loss is the one the joint objective actually
-minimised and the stored theta carries the pinned value, so a row can be reloaded
-and scored without knowing the pin.
+The joint objective compares the model RPE-1 slope with the mean of two
+measured slopes (RPE-1 and yeast). The reported fit also uses burst-based
+bounds on eta. A bare weight scan here does not impose those bounds.
+See refit_final.burst_band and MODEL.md for the selection protocol.
 """
 from __future__ import annotations
 
@@ -175,13 +65,8 @@ THETA_BOUNDS = F.THETA_BOUNDS
 def params(theta, eta_fixed: float | None = None, kl_fixed: float | None = None):
     """The parameter vector with eta and kl_sd pinned, theta[14] and theta[21].
 
-    The damping term pulls eta down to 0.19, and the burst kinetics exclude
-    that at 7.7 sigma: RAB7A gives eta = 0.875 +- 0.089 and the liver
-    calibration gives 0.814.  eta is also a narrow lever on the damping - it
-    reaches the slope only through the volume elasticity of the free ribosome
-    pool - so pinning it at the value the liver and the burst data agree on
-    costs the damping little and keeps the burst test an out-of-sample check
-    rather than a casualty.
+    A fixed value is useful for sensitivity scans. In the reference fit
+    eta varies within an interval estimated from five burst replicates.
 
     kl_sd is pinned when the price of the measured protein degradation spread
     is being traced, which is what the step-ordering profile does: the RPE-1

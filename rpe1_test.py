@@ -1,6 +1,7 @@
-"""Out-of-sample test on human RPE-1 (Cell Reports 2026) and yeast (Lanz 2024).
+"""Cross-system diagnostics on human RPE-1 and yeast.
 
-The model is calibrated on the mouse liver 2x2 only.  Nothing here is fitted.
+Both measured slopes contribute to the joint fit. Correlation, spread and
+normalized means provide additional checks on these same datasets.
 The liver fit fixes dimensionless properties of the regulatory network -- how
 much machinery and how many ribosomes a cell holds relative to its own
 promoters and messages -- so a different cell type is evaluated on its *own*
@@ -16,10 +17,9 @@ modalities:
     mRNA      m_tilde_i ~ init_i * theta_i * v_tilde^(-1 - kd_i)
     protein   p_tilde_i ~ init_i * theta_i * rho_i * v_tilde^(-1 - kd_i - kl_i)
 
-with init_i = (x/x_0)^eta the initiation factor, so the translation step adds
-exactly  v_i * Y_v - kl_i  to the protein slope.  The prediction is therefore
-that the protein slope distribution is the mRNA slope distribution widened by
-the ribosome pool, and the size of that widening is fixed by the liver fit.
+The protein slope equals the mRNA slope plus the change in log ribosome
+occupancy per log volume minus kl. Correlations between these terms can
+either widen or compress the distribution.
 
 The means are a separate question.  gdm.steady returns concentrations relative
 to each gene's own reference, so the shares the data report (TPM, and each TMT
@@ -63,7 +63,7 @@ V_SMALL_FL = 1541.0
 V_LARGE_FL = 3342.0
 RPE1_RATIO = V_LARGE_FL / V_SMALL_FL
 YEAST_RATIO = 3.13          # large/small gate of the G1 arrest time course
-DATA_DIR = os.environ.get("GD_RPE1_OUT", "data")
+from targets import REPLICATE_DIR as DATA_DIR
 
 
 def _clean(x) -> np.ndarray:
@@ -369,7 +369,8 @@ def tmt_slopes(p1, p2, denom: float, w: np.ndarray | None = None) -> np.ndarray:
 
 
 def predicted(par: Params, group: np.ndarray, ratio: float, n_rep: int = 12,
-              seed: int = 7, growth: float = 1.0, varrho_m=None, varrho_p=None) -> dict:
+              seed: int = 7, growth: float = 1.0, varrho_m=None, varrho_p=None,
+              *, occupancy_check: bool = False) -> dict:
     """Model slopes over a volume range of `ratio`, diploid, no free parameter.
 
     v_tilde runs from 1, the cell type's own smallest cell, to `ratio`.  growth is the
@@ -382,6 +383,7 @@ def predicted(par: Params, group: np.ndarray, ratio: float, n_rep: int = 12,
     the measured means are normalised and the absolute ones are not comparable
     to them.
     """
+    frozen = []
     v_tilde1, v_tilde2 = 1.0, float(ratio)
     denom = np.log2(v_tilde2 / v_tilde1)
     acc = {"mrna": [], "prot": [], "tpm": [], "tmt": [],
@@ -407,6 +409,11 @@ def predicted(par: Params, group: np.ndarray, ratio: float, n_rep: int = 12,
         m1, m2, p1, p2 = s1["m_tilde"], s2["m_tilde"], s1["p_tilde"], s2["p_tilde"]
         acc["mrna"].append((np.log2(m2) - np.log2(m1)) / denom)
         acc["prot"].append((np.log2(p2) - np.log2(p1)) / denom)
+        if occupancy_check:
+            # Set rho(V2) = rho(V1) in the protein readout only. Keep the
+            # identical genes, transcription and turnover. No new fit.
+            log_turn = np.log2(s2["turn_p"] / s1["turn_p"]) / denom
+            frozen.append(acc["mrna"][-1] - log_turn)
         acc["tpm"].append(tpm_slopes(m1, m2, denom, w))
         acc["tmt"].append(tmt_slopes(p1, p2, denom, w))
         acc["tpm_theta0"].append(tpm_slopes(m1, m2, denom))
@@ -419,6 +426,8 @@ def predicted(par: Params, group: np.ndarray, ratio: float, n_rep: int = 12,
                                      ("tpm_theta0", np.concatenate(acc["tpm_theta0"])),
                                      ("tmt_theta0", np.concatenate(acc["tmt_theta0"])))}
     out["damping"] = _damping(mr, pr, 0.0)
+    if occupancy_check:
+        out["fixed_occupancy"] = _damping(mr, np.concatenate(frozen), 0.0)
     out["growth"] = float(growth)
     return out
 

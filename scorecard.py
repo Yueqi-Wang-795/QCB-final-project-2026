@@ -1,18 +1,7 @@
-"""Scorecard: fitted vs predicted, plus the cross-axis out-of-sample test.
+"""Liver calibration and internal diagnostics on the same four populations.
 
-Two kinds of numbers are reported.
-
-*Fitted* - the 35 aggregate statistics that fit.py was allowed to see.
-*Predicted* - everything else: kurtosis, the 1/99% quantiles, sign shares, the
-group standard deviations of delta, corr(a, b), the R^2 structure, the collapse
-slope, and the cross-axis extrapolation.
-
-The cross-axis test is the strongest one.  Each gene's promoter threshold is
-calibrated so that the model reproduces the *size* response inside the 2n
-populations, and the model then predicts the *ploidy* response inside the 4n
-populations with no further freedom.  The genome-dilution baseline predicts the
-same quantity with one free parameter per gene, so beating it means the
-mechanism carries information the hypothesis does not.
+4n observations inform population parameters. Cross-axis transfer uses each
+observed 2n response but does not fit a new parameter per 4n observation.
 """
 from __future__ import annotations
 
@@ -28,14 +17,7 @@ import fit as F
 import targets as T
 from gdm import GROUPS, LIVER_P, LIVER_V, Params, V0
 
-FITTED = ["gamma_mean", "gamma_sd", "delta_mean", "delta_sd", "corr_delta_gamma"]
-
-
-def load():
-    df = T.load_table(T.DATA)
-    ex = T.exponents_from_table(df)
-    nm = T.noise_model(df)
-    return df, ex, nm
+load = F.load
 
 
 def r2_structure(Y: np.ndarray) -> dict:
@@ -178,6 +160,9 @@ def model_stats(par: Params, group: np.ndarray, tau, nu, seed: int,
         "delta_q": [float(x) for x in np.quantile(delta, [0.01, 0.05, 0.25, 0.5, 0.75, 0.95, 0.99])],
         "group": {},
     }
+    for name, arr in (("a", a), ("gamma", gamma), ("delta", delta)):
+        for q, value in zip(F.QUANTILES, np.quantile(arr, F.QUANTILES)):
+            out[f"{name}_q{int(q * 100):02d}"] = float(value)
     out.update(F.contrast_stats(Yn))
     out.update(resid_rms_stats(Yn))
     for name in GROUPS:
@@ -348,7 +333,7 @@ def cross_axis_transfer(par: Params, group: np.ndarray, tau: np.ndarray,
     copy number, none of which the calibration is allowed to touch.  The
     threshold is therefore not identified, and the extra misspecification
     variance the scan adds cannot rescue it - at the right end of the grid the
-    4n rmse is still 1.48 times the zero model's.
+    4n rmse is still 1.48 times the genome baseline's.
 
     The model's own noise-free 2n-to-4n map does not need the threshold.  It is
     a per-class straight line
@@ -463,39 +448,15 @@ def amplification(par: Params, group: np.ndarray, tau, nu, df: pd.DataFrame,
     return out
 
 
-def report(par: Params, n_rep: int = 48) -> dict:
-    df, ex, nm = load()
+def report(par: Params, n_rep: int = 48, *, inputs=None) -> dict:
+    df, ex, nm = load() if inputs is None else inputs
     group = df["group"].to_numpy()
-    tgt = {}
-    g = ex["gamma"].to_numpy()
-    d = ex["delta"].to_numpy()
-    a = ex["a"].to_numpy()
-    tgt["gamma_mean"] = float(np.nanmean(g))
-    tgt["gamma_sd"] = float(np.nanstd(g, ddof=1))
-    tgt["delta_mean"] = float(np.nanmean(d))
-    tgt["delta_sd"] = float(np.nanstd(d, ddof=1))
-    tgt["corr_delta_gamma"] = float(np.corrcoef(d, g)[0, 1])
-    tgt["gamma_kurt"] = float(pd.Series(g).kurt() + 3.0)
-    tgt["delta_kurt"] = float(pd.Series(d).kurt() + 3.0)
-    tgt["gamma_neg"] = float(np.nanmean(g < 0))
-    tgt["delta_pos"] = float(np.nanmean(d > 0))
-    tgt["corr_a_b"] = float(np.corrcoef(a, g)[0, 1])
-    tgt["a_mean"] = float(np.nanmean(a))
-    tgt["a_sd"] = float(np.nanstd(a, ddof=1))
-    tgt["gamma_q"] = [float(x) for x in np.nanquantile(g, [0.01, 0.05, 0.25, 0.5, 0.75, 0.95, 0.99])]
-    tgt["delta_q"] = [float(x) for x in np.nanquantile(d, [0.01, 0.05, 0.25, 0.5, 0.75, 0.95, 0.99])]
-    tgt["group"] = {}
+    tgt = F.data_targets(ex, df)
+    a, g = ex["a"].to_numpy(), ex["gamma"].to_numpy()
     for name, sub in ex.groupby("group"):
-        tgt["group"][name] = {
-            "gamma_mean": float(sub["gamma"].mean()),
-            "gamma_sd": float(sub["gamma"].std(ddof=1)),
-            "delta_mean": float(sub["delta"].mean()),
-            "delta_sd": float(sub["delta"].std(ddof=1)),
-            "a_mean": float(sub["a"].mean()),
-            "a_sd": float(sub["a"].std(ddof=1)),
-        }
+        tgt["group"][name].update(a_mean=float(sub["a"].mean()),
+                                  a_sd=float(sub["a"].std(ddof=1)))
     obs = T.reconstruct(df)
-    tgt.update(F.contrast_stats(obs))
     tgt.update(resid_rms_stats(obs))
     tgt.update(r2_structure(obs))
     tgt.update(collapse_slope(a, g))
@@ -548,20 +509,15 @@ def main(path: str = "fit_local.json"):
     d, m = rep["data"], rep["model"]
     print("=" * 78)
     print("FITTED (35 aggregate statistics, 23 parameters)")
-    print("%-28s %10s %10s %8s" % ("statistic", "data", "model", "z"))
-    for k in FITTED:
-        z = (m[k] - d[k]) / (0.02 if "mean" in k or "sd" in k else 0.04)
-        print("%-28s %10.4f %10.4f %8.2f" % (k, d[k], m[k], z))
-    for name in GROUPS:
-        for k in ("gamma_mean", "delta_mean"):
-            z = (m["group"][name][k] - d["group"][name][k]) / 0.05
-            print("%-28s %10.4f %10.4f %8.2f" % (f"{name}.{k}", d["group"][name][k], m["group"][name][k], z))
-        k = "gamma_sd"
-        z = (m["group"][name][k] - d["group"][name][k]) / 0.03
-        print("%-28s %10.4f %10.4f %8.2f" % (f"{name}.{k}", d["group"][name][k], m["group"][name][k], z))
-
+    print("%-28s %10s %10s %10s" % ("statistic", "data", "model", "error/tol"))
+    for key, error in F.residuals(m, d):
+        group, _, k = key.rpartition(".")
+        data = d["group"][group] if group else d
+        model = m["group"][group] if group else m
+        print(f"{key:28s} {data[k]:10.4f} {model[k]:10.4f} {error:10.3f}")
     print("=" * 78)
-    print("PREDICTED (never used in the fit)")
+    print("INTERNAL DIAGNOSTICS (same liver data, outside the loss)")
+    print("Interaction SD from noise alone: %.5f" % rep["noise"]["interaction_noise_sd"])
     for k in ["gamma_kurt", "delta_kurt", "gamma_neg", "delta_pos", "corr_a_b",
               "a_mean", "a_sd", "r2_full_median", "r2_genome_median",
               "r2_size_median", "genome_wins", "slope_b_on_minus_a",
@@ -585,7 +541,7 @@ def main(path: str = "fit_local.json"):
     print("                 model", [round(x, 3) for x in m["gamma_q"]])
     print("delta quantiles  data", [round(x, 3) for x in d["delta_q"]])
     print("                 model", [round(x, 3) for x in m["delta_q"]])
-    print("group sd of delta (held out)")
+    print("group sd of delta (outside the loss)")
     for name in GROUPS:
         print("  %-14s delta sd data %.3f model %.3f" % (
             name, d["group"][name]["delta_sd"], m["group"][name]["delta_sd"]))
@@ -619,7 +575,7 @@ def main(path: str = "fit_local.json"):
     print("  per-gene fit and only a part of its size; what it cannot do is")
     print("  assign a threshold to an individual gene")
     print("=" * 78)
-    print("CROSS-AXIS OUT-OF-SAMPLE (calibrate on 2n, predict 4n)")
+    print("CROSS-AXIS TRANSFER (2n to 4n, shared population parameters)")
     for label, key in (("maximum likelihood", "cross_axis"),
                        ("posterior mode", "cross_axis_map")):
         ca = m[key]

@@ -1,161 +1,42 @@
-一个细胞内动力学模型，转录机器池与核糖体池都是有限的，都被全基因组竞争消耗。它用 23 个参数拟合小鼠肝 2×2（体积与倍性）的 35 个聚合统计量，联合目标还包含由 RPE-1 与酵母实测值共同定义的阻尼斜率，并在此基础上预测爆发动力学、雷帕霉素响应和 ODE 轨迹。
+# 细胞变大时，哪些蛋白会被稀释？
 
-方程、推导、全部结果与未闭合的问题见 [MODEL.md](MODEL.md)。
+Quantitative Cell Biology 2026 课程项目
 
-## 结果
+在二倍体小鼠肝细胞中，大细胞的体积是小细胞的 2.16 倍。**组蛋白浓度降至原来的 46.5%，胞质核糖体蛋白降至 83.5%，线粒体蛋白则略有上升。** 我们用四组肝细胞的公开数据分析这三个差异，再用有限的转录机器和核糖体建立竞争模型。
 
-| 检验 | 数据 | 模型 | 结论 |
-|---|---|---|---|
-| 小鼠肝 2×2（35 个聚合量） | 无 | 损失 4.4883，最大 z 0.97（48 次实现重算 1.10） | 拟合 |
-| 体积与倍性交互项 | 0.3373 | 0.3363 | 样本外预测 |
-| 倍性对体积响应的放大 | 4n/2n 离散比 1.192 | 1.030 | 样本外预测，方向对幅度六分之一 |
-| 逐基因跨轴外推 | 零模型 rmse 0.3381 / 相关 0.6403 | rmse 0.3392 / 相关 0.6702 | 样本外预测，rmse 输 0.3% |
-| mRNA 到蛋白阻尼（RPE-1 G1） | 斜率 0.596 / 相关 0.941 / 离散比 0.634 | 0.582 / 0.810 / 0.719 | 模型斜率进联合目标，目标中心为两数据集实测斜率均值；相关与离散比在带外 |
-| mRNA 到蛋白阻尼（酵母） | 0.571 / 0.643 / 0.889 | 0.585 / 0.830 / 0.705 | 实测斜率参与构造平均目标，模型斜率未单独入目标；相关与离散比在带外 |
-| RAB7A 爆发 $\eta$ | 0.875 ± 0.089（三个重复 0.916 / 0.864 / 0.843） | 1.0940 | 样本外预测，2.5σ |
-| 雷帕霉素 48 h（发表面板 2,225 蛋白） | 均值 −0.0257 / sd 0.2222 / 相关 +0.5279 / 斜率 +0.5094 | −0.0257 / 0.2584 / +0.5651 / +0.4641 | 三个可辨识组合的标定，均值命中 |
-| 雷帕霉素 48 h（全表 4,038 蛋白） | −0.0308 / 0.2391 / +0.4621 / +0.4437 | −0.0257 / 0.2584 / +0.5651 / +0.4641 | 同一模型输出，不重拟合 |
-| ODE 积分对闭式解 | 无 | 联合解最大偏差 1.77e-06，肝解 6.88e-06 | 实现检验 |
-| 一致性单元测试 | 无 | 43 个全部通过 | 无 |
+[中文模型说明](MODEL.md)　[英文 PPT 与逐页讲稿](presentation/Cell_size_and_protein_concentration.pptx)　[PDF 预览](presentation/Cell_size_and_protein_concentration.pdf)　[计算结果](results/summary.json)
 
-有五组问题没闭合，全部有单元测试钉住，见 MODEL.md 第 0 节与第 7.5 节，分别是 RPE-1 与酵母同口径的四个体积斜率均值、蛋白体积响应离散的绝对尺度、峰度、核糖体那一类 $\delta$ 均值、步骤贡献的幅度。这里既包括已证明的参数或结构限制，也包括当前解尚未拟合的缺口；两个蛋白均值未闭合，不表示已经证明所有参数都无法改善。另有两处缺口不是这一类。一处是协议盲区，模型 4n 体积响应均值 $-0.0952$ 对实测 $-0.00001$，它没有被任何目标约束，见 MODEL.md 第 8.3 节。一处是标定钉住的，倍性对体积响应的放大 1.030 对实测 1.192，把两个体积对比的离散加进目标函数重拟合只把它抬到 1.035 而肝损失涨到 5.1106，见 MODEL.md 第 3.4 节。
+## 主要发现
 
-`fit_joint_dilution.json` 是开生长稀释后的可行替代解。RPE-1 与酵母阻尼斜率分别进目标、分别验收，12 次抽样给出 0.6090 与 0.5514，对实测 0.5960 与 0.5711；降解区间、爆发带、占据率、步骤顺序、协方差和保存字段一致性全部通过。它没有替换正式解：肝损失是 4.8425，高于正式解的 4.4883，倍性放大和跨轴 rmse 也略差；改善与退化的完整对照见 MODEL.md 第 1.8 节。
+- 当 DNA 和体积一起增加时，4,683 种蛋白的相对浓度变化更一致。在 DNA 浓度相近的两组之间，log₂ 浓度比的标准差为 0.292。体积相近、DNA 含量相差一倍时，标准差为 0.465。
+- 在模型中固定核糖体占据率，RPE-1 的蛋白对 mRNA 响应斜率从 0.582 升至 0.904，酵母从 0.585 升至 0.922。这说明占据率的变化贡献了大部分缓冲。两种实测斜率都参与了参数标定。
+- 四倍体的体积响应比二倍体分散约 19%，模型只给出约 3%。逐蛋白估计四倍体响应时，模型和沿用二倍体斜率的简单方法误差相近，RMSE 分别为 0.3392 和 0.3381。
 
-## 目录
+汇报的前 12 页讲主要结果，后 3 页供提问时查看噪声估计、雷帕霉素比较和选参依据。每页的英文讲解和论文出处在 PowerPoint 备注中。
 
-```
-MODEL.md                    完整方程、数据、结果、局限与文件清单
+## 复算
 
-gdm.py / dynamics.py         双池模型、稳态与 ODE 积分
-fit.py / fit_joint.py        肝目标、联合目标与阻尼权衡
-refit_final.py              最终噪声模型上的重拟合与断点续跑
-refit_means.py              三个对比高度的对照重拟合
-refit_spread.py / amp_scan.py  体积响应离散的对照重拟合与放大扫描
-refit_dilution.py           开稀释重拟合与独立交付检查
-turnover_prior.py           降解先验、kd_sd 区间与实测协方差的统一数据来源
-
-scorecard.py                肝拟合、交互项、跨轴外推与放大
-rpe1_test.py                RPE-1 与酵母样本外检验
-burst_test.py               爆发动力学检验
-rapamycin_test.py / rapa_check.py  雷帕霉素检验与发表面板核对
-ode_test.py                 ODE 对闭式稳态的实现检验
-step_contributions.py       六个步骤的贡献与方差分析
-kl_walk.py / install_turn.py  当前模型游走记录的份额复算与安装
-test_limits.py              一致性单元测试
-
-fit_joint.json              正式交付解
-fit_joint_dilution.json     开稀释的可行替代解，不替换正式解
-dilution_delivery_check.json  开稀释候选的七项独立验收报告
-fit_local.json              肝单独拟合基准
-fit_joint_means.json        对比高度对照解
-fit_joint_spread.json       体积响应离散对照解
-damping_scan.json           阻尼权衡曲线与完整参数向量
-kl_walk.json                当前模型的 kl_sd 游走与完整参数向量
-refit_on_final_tail.json    重拟合、续跑与参数剖面记录
-pin_costs.json              钉住单个参数的重优化记录
-starved_branch.json         关闭护栏的对照记录
-step_contributions_joint.json  步骤分解全精度输出
-dilution.json               稀释通道开与关的全精度输出
-
-data/                       RPE-1、酵母、爆发与雷帕霉素输入表
-liver/                      小鼠肝 2×2 指数表
-
-amp_scan.log                已存向量与单参数扰动上的放大
-rapa_check.log              发表面板与染色质类离散核对
-test_run.log                单元测试记录
-refit_smoke.log             空记录冒烟与快速重拟合
-refit_reproduce.log         完整记录断点续跑
-refit_selection.log         可行肝基准选择
-install_reproduce.log       安装后的损失复核
-public_walk_check.log       游走、步骤输出与公开候选复核
-```
-
-其余对照脚本与检验产物见 [MODEL.md](MODEL.md) 第 11 节。已有全精度 JSON 的四舍五入日志不重复发布；没有 JSON 对应物的科学输出和验证链日志继续保留。阻尼扫描每行的参数与损失都在 `damping_scan.json` 里，逐轮原始目录不随仓库分发。
-
-## 复现
-
-需要 Python 3.12、numpy、scipy、pandas。
+在仓库根目录使用 Python 3.12。所需输入表和主模型参数均在仓库内。建议在虚拟环境中运行。
 
 ```bash
-PY=python
-export PYTHONIOENCODING=utf-8
-
-# 联合解的全部检验，每一条都在几秒到几分钟内跑完
-$PY scorecard.py fit_joint.json
-$PY rpe1_test.py fit_joint.json
-$PY burst_test.py fit_joint.json
-$PY rapamycin_test.py fit_joint.json 4
-$PY rapa_check.py
-$PY ode_test.py fit_joint.json
-$PY damping_analysis.py fit_joint.json
-$PY dilution.py fit_joint.json
-$PY step_contributions.py fit_joint.json
-$PY group_vs_genome.py
-$PY cross_axis_scan.py fit_joint.json
-$PY test_limits.py
-
-# 肝单独拟合（基准）
-$PY refine.py 3 3000
-$PY scorecard.py fit_local.json
-$PY rpe1_test.py fit_local.json
-$PY burst_test.py fit_local.json
-$PY rapamycin_test.py fit_local.json 4
-$PY ode_test.py fit_local.json
-$PY damping_analysis.py fit_local.json
-$PY step_contributions.py fit_local.json
-
-# 线粒体核糖体类乘子下界的代价，约 10 分钟
-$PY mitorib_bound.py fit_joint.json
-
-# 两道护栏的代价，约 15 分钟
-$PY starved_branch.py fit_joint.json
-
-# kl_sd 游走的步骤份额，以及把其中一行提升为交付解
-$PY kl_walk.py
-$PY install_turn.py <id>
-
-# 第 8.3 节的对照重拟合，约 11 分钟
-$PY refit_means.py fit_joint.json 4.0 3000 4
-
-# 第 3.4 节的对照重拟合，约 8 分钟，以及倍性放大在全部存过向量上的扫描，约 20 秒
-$PY refit_spread.py fit_joint.json 4.0 3000 4
-$PY scorecard.py fit_joint_spread.json
-$PY amp_scan.py
-
-# 开稀释并施加交付约束的联合重拟合；第一条从正式解重新搜索，第二条复核已发布候选
-$PY refit_dilution.py fit_joint.json 3000 4
-$PY refit_dilution.py --check fit_joint_dilution.json
-
-# 已发布开稀释候选的完整科学检验
-$PY scorecard.py fit_joint_dilution.json
-$PY rpe1_test.py fit_joint_dilution.json
-$PY burst_test.py fit_joint_dilution.json
-$PY rapamycin_test.py fit_joint_dilution.json 4
-$PY damping_analysis.py fit_joint_dilution.json
-$PY step_contributions.py fit_joint_dilution.json
-
-# 三个解与整条权衡曲线在最终噪声模型上的重新优化，约 3 小时
-$PY refit_final.py
-$PY install_refit.py
-
-# 阻尼权衡曲线（重计算，单权重 4 起点乘 8 轮约 1 到 2 小时）
-$PY fit_joint.py fit_local.json 0.5,1,2,4,8,16 4000 bounded 4
+python -m pip install -r requirements.txt
+python analyse.py
+python -m unittest test_analysis
+python test_limits.py
 ```
 
-数据路径默认指向仓库自带的 `liver/hepatocyte_exponents.csv` 与 `data/`，不需要额外配置。要换别的位置用环境变量 `GD_DATA` 和 `GD_RPE1_OUT` 指过去。
+[analyse.py](analyse.py) 读取 [fit_joint.json](fit_joint.json) 与 CSV 数据，重算主要统计量、48 次肝细胞模拟、固定占据率对照和分重复的转录分析。药物响应在 2,225 个蛋白的面板上单独优化。默认写入 [results/summary.json](results/summary.json)。用 `python analyse.py --output my_run.json` 可保留原结果。幻灯片和 PDF 为固定版本，脚本不会改写它们。
 
-`fit_joint.py` 的参数依次是肝基准 json、权重列表、`maxfev`、是否加边界、起点数、播种 json、钉住的 η、每起点最多几轮 Powell 重启。省略后三个就是 η 自由的扫描。
+[test_analysis.py](test_analysis.py) 检查统计定义、数据分组和演示文稿中的关键数值。[test_limits.py](test_limits.py) 检查守恒模型的极限、数值计算与已保存参数的一致性。测试通过只说明这些检查成立。
+
+[计算细节与扩展分析](docs/computation.md) 说明参数顺序、误差权重、其他模型版本和重新搜索参数的方法。
 
 ## 数据来源
 
-| 数据 | 来源 |
+| 研究 | 仓库中使用的测量 |
 |---|---|
-| 小鼠肝 2×2 蛋白指数 | `genome_dilution/data/processed/hepatocyte_exponents.csv` |
-| RPE-1 mRNA 与蛋白体积斜率 | Cell Reports 2026（mmc7 与 mmc8） |
-| RPE-1 半衰期 | Cell Reports 2026 |
-| 酵母 mRNA 与蛋白体积斜率 | Lanz 2024 |
-| RAB7A 与 RHOA 爆发动力学 | Cell Reports 2026（mmc7 与 mmc8） |
-| 雷帕霉素 48 h 与 24 h 响应 | Zatulovskiy 等人 2022，Table 1，发表面板取自它的 Table 3 与 Table 4 的并集 |
+| [Lanz et al., 2024](https://doi.org/10.1038/s41594-024-01353-z) | [小鼠肝细胞](liver/hepatocyte_exponents.csv)的四个浓度对比、[酵母 mRNA 与蛋白斜率](data/l24_yeast_protein_vs_mrna.csv)以及重复测量 |
+| [You et al., 2026](https://doi.org/10.1016/j.celrep.2026.117488) | [RPE-1](data/) 的 mRNA 与蛋白斜率、半衰期和[转录爆发记录](data/l26_burst_kinetics.csv) |
+| [Zatulovskiy et al., 2022](https://doi.org/10.3389/fcell.2022.980721) | [雷帕霉素处理后的浓度变化](data/l22_rapamycin.csv)及[标定面板](data/rpe1_rapamycin_size.csv) |
 
-肝数据是标定集。正式 `fit_joint` 只用 RPE-1 模型阻尼斜率，对两个数据集实测斜率的均值目标；开稀释重拟合才把 RPE-1 与酵母分别进目标、分别验收。雷帕霉素面板用三个可辨识组合单独标定，其余全部作为样本外预测。
+本项目使用已发表的汇总表。小鼠、RPE-1、酵母和转录成像来自不同实验。浓度、分子总数和归一化的组分比例在解释时需要分开。

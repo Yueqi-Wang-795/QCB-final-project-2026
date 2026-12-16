@@ -1,9 +1,0 @@
-all 54 walk rows' derived fields reproduced by two current-model runs
-resolved rel_00: liver 4.5064814132 total 4.5123749037
-resolved turng_01: liver 4.9331020875 total 4.9347706232
-resolved turnn_03: liver 4.5039453054 total 4.5065846155
-bare ids resolve uniquely
-default liver and RPE-1 step output reproduced
-all 54 saved liver losses rescore within 1e-3; max difference 0
-candidate check reproduced; passes = True exit = 0
-04d negative control rejected; yeast slope = 0.5328367726680848 exit = 1

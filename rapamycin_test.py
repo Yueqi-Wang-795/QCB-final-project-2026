@@ -60,14 +60,9 @@ exact, sd 0.2591 against 0.2222, corr +0.5658 against +0.5279, slope +0.4630
 against +0.5094.  Removing both measurement errors from the data gives +0.5727,
 which the noiseless model matches at +0.5658, so the coupling between the two
 responses is right and only their absolute spreads are off.
-Everything about which genes respond, and how much, comes from the liver fit.
-
-The out-of-sample content is therefore: the 24 h timepoint, predicted with the
-dose as the only free scalar against four statistics; the size-slope mean and
-spread, which are not fitted at all; the correlation between the size and
-rapamycin responses with both measurement errors removed, which is not the
-correlation that was fitted; and the chromatin class, which has no free
-parameter.
+The full table contains the calibration panel. The complementary entries
+test sensitivity to protein selection in the same experiment. At 24 hours
+the dose is re-estimated.
 """
 from __future__ import annotations
 
@@ -84,7 +79,7 @@ import fit as F
 import gdm
 import targets as T
 
-DATA_DIR = os.environ.get("GD_RPE1_OUT", "data")
+DATA_DIR = T.REPLICATE_DIR
 V_RATIO = 3342.0 / 1541.0     # the RPE-1 small/large volume ratio of the 2026 paper
 
 # The published 'histone' flag is mouse.  In this human table the chromatin
@@ -109,9 +104,9 @@ def _stats(d: pd.DataFrame, col: str) -> dict:
            "a": a, "x": x}
     for flag in ("chromatin", "core"):
         ch = d[flag].to_numpy(bool) & ok
-        rec[flag + "_mean"] = float(x[ch].mean())
-        rec[flag + "_sd"] = float(x[ch].std(ddof=1))
-        rec[flag + "_a"] = float(a[ch].mean())
+        rec[flag + "_mean"] = float(x[ch].mean()) if ch.any() else None
+        rec[flag + "_sd"] = float(x[ch].std(ddof=1)) if ch.sum() > 1 else None
+        rec[flag + "_a"] = float(a[ch].mean()) if ch.any() else None
         rec[flag + "_n"] = int(ch.sum())
     return rec
 
@@ -129,12 +124,16 @@ def measured() -> dict:
     d["chromatin"] = first.str.contains(CHROMATIN, na=False).to_numpy(bool)
     d["core"] = first.str.contains(CORE_HISTONE, na=False).to_numpy(bool)
     pc = pd.read_csv(os.path.join(DATA_DIR, "rpe1_rapamycin_size.csv"))
-    d6 = d[d["entry"].isin(set(pc["entry"].dropna()))]
+    inside = d["entry"].isin(pc["entry"].dropna())
+    d6, remaining = d.loc[inside], d.loc[~inside]
+    if d["entry"].isna().any() or not len(d6) or not len(remaining):
+        raise ValueError("Expected identified entries inside and outside the calibration panel")
     out = {"N": int(len(d)), "N_chromatin": int(d.chromatin.sum()),
            "N_core": int(d.core.sum()), "N6": int(len(d6))}
     for key, col in (("rapa48", "rapa48"), ("rapa24", "rapa24")):
         out[key] = _stats(d, col)
         out["fig6c_" + key] = _stats(d6, col)
+        out["remaining_" + key] = _stats(remaining, col)
     out["size_slope"] = {"mean": float(d.size_slope.mean()),
                          "sd": float(d.size_slope.std(ddof=1)),
                          "mean6": float(d6.size_slope.mean()),
@@ -156,8 +155,20 @@ def draw_set(par: gdm.Params, group: np.ndarray, n_rep: int, seed: int = 11):
             for r in range(n_rep)]
 
 
+def _untreated(par, genes, ratio):
+    """At growth=1 the growth exponents and xi cancel for every draw."""
+    rows = []
+    for gene in genes:
+        ref = gdm.reference_state(par, gene)
+        small = gdm.steady(par, gene, 1.0, 1.0, ref, 1.0)["p_tilde"]
+        large = gdm.steady(par, gene, ratio, 1.0, ref, 1.0)["p_tilde"]
+        baseline = np.log2(small)
+        rows.append((gene, ref, baseline, (np.log2(large) - baseline) / np.log2(ratio)))
+    return rows
+
+
 def simulate(par: gdm.Params, genes: list, dose_log2: float,
-             ratio: float = V_RATIO) -> dict:
+             ratio: float = V_RATIO, *, _baseline=None) -> dict:
     """Model size slope and rapamycin response for a synthetic proteome.
 
     rapa_i = log2 p_tilde(v_tilde = 1, growth = 2^dose)
@@ -169,14 +180,12 @@ def simulate(par: gdm.Params, genes: list, dose_log2: float,
     """
     gr = 2.0 ** dose_log2
     A, Rr, D = [], [], []
-    for g0 in genes:
+    rows = _untreated(par, genes, ratio) if _baseline is None else _baseline
+    for g0, ref, log_small, size_slope in rows:
         g = replace(g0, xi=g0.xi * par.sd_xi)
-        ref = gdm.reference_state(par, g)
-        c1 = gdm.steady(par, g, 1.0, 1.0, ref, 1.0)["p_tilde"]
-        c2 = gdm.steady(par, g, ratio, 1.0, ref, 1.0)["p_tilde"]
         cg = gdm.steady(par, g, 1.0, 1.0, ref, gr)["p_tilde"]
-        A.append((np.log2(c2) - np.log2(c1)) / np.log2(ratio))
-        Rr.append(np.log2(cg) - np.log2(c1))
+        A.append(size_slope)
+        Rr.append(np.log2(cg) - log_small)
         D.append(g.dna)
     a = np.concatenate(A)
     x = np.concatenate(Rr)
@@ -204,6 +213,7 @@ def fit_channel(par: gdm.Params, genes: list, meas: dict, key: str = "rapa48",
     growth channel cannot be carried by the two pool sizes alone.
     """
     m = meas[key]
+    baseline = _untreated(par, genes, V_RATIO)
 
     def unpack(z):
         if fit_shape:
@@ -214,7 +224,7 @@ def fit_channel(par: gdm.Params, genes: list, meas: dict, key: str = "rapa48",
     def loss(z):
         ag, bg, dose, sxi = unpack(z)
         p = gdm.copy_params(par, alpha_g=ag, beta_g=bg, sd_xi=sxi)
-        s = simulate(p, genes, dose)
+        s = simulate(p, genes, dose, _baseline=baseline)
         return sum(((s[k] - m[k]) / SCALE[k]) ** 2 for k in SCALE)
 
     starts = ((0.3, 0.5, -0.7, -1.0), (0.8, 0.2, -0.7, -0.3),
@@ -229,9 +239,7 @@ def fit_channel(par: gdm.Params, genes: list, meas: dict, key: str = "rapa48",
                      options={"maxiter": 800, "xatol": 1e-3, "fatol": 1e-4})
         if best is None or r.fun < best.fun:
             best = r
-    # Four scalars against four statistics, so the minimum is at zero and
-    # whatever is left is the simplex stalling on a flat direction.  Restart
-    # from the best vertex with tight tolerances until it stops improving.
+    # Refine the optimum. Only three products are identifiable at 48 h.
     for _ in range(6):
         r = minimize(loss, best.x, method="Nelder-Mead",
                      options={"maxiter": 2000, "xatol": 1e-7, "fatol": 1e-9})
@@ -241,7 +249,7 @@ def fit_channel(par: gdm.Params, genes: list, meas: dict, key: str = "rapa48",
     ag, bg, dose, sxi = unpack(best.x)
     p = gdm.copy_params(par, alpha_g=ag, beta_g=bg, sd_xi=sxi)
     return {"alpha_g": ag, "beta_g": bg, "sd_xi": sxi, "dose_log2": dose,
-            "loss": float(best.fun), "sim": simulate(p, genes, dose), "params": p}
+            "loss": float(best.fun), "sim": simulate(p, genes, dose, _baseline=baseline), "params": p}
 
 
 def size_slope_error() -> float:
@@ -298,10 +306,7 @@ def main(path: str = "fit_local.json", n_rep: int = 4):
     print("  dose is arbitrary and only the products are identified:")
     print("  alpha_g*log2(g) = %+.4f   beta_g*log2(g) = %+.4f   sd_xi*log2(g) = %+.4f"
           % (res["alpha_g"] * lg, res["beta_g"] * lg, res["sd_xi"] * lg))
-    print("  three identified combinations against four statistics, so the")
-    print("  calibration is over-determined by one and its residual (%.3f) is a"
-          % res["loss"])
-    print("  goodness of fit on that degree of freedom, not optimiser convergence.")
+    print("  Descriptive loss on four related summaries: %.3f" % res["loss"])
     print("  alpha_g*log2(g)/alpha_V = %+.4f is the machinery channel's share of"
           % (res["alpha_g"] * lg / par.alpha_V))
     print("  the fitted regression slope %+.4f; the rest is the ribosome channel"
@@ -320,10 +325,11 @@ def main(path: str = "fit_local.json", n_rep: int = 4):
     print("  correlation with both errors removed: measured %+.4f | model %+.4f"
           % (corrected_corr(m48["a"], m48["x"], ea, meas["h48_err6"]), sim["corr"]))
     print()
-    print("the same model output against the whole %d-protein table, which is the"
-          % meas["N"])
-    print("  2022 paper's own Fig. 3B panel and is not fitted")
-    print("%-22s %9s %9s %9s %9s" % ("48 h, all", "mean", "sd", "corr", "slope"))
+    remaining = meas["remaining_rapa48"]
+    print("Same experiment, %d entries outside the calibration panel" % remaining["N"])
+    print(_row("outside panel", remaining))
+    print(_row("model", sim))
+    print("All %d entries, INCLUDING the calibration panel" % meas["N"])
     print(_row("measured", meas["rapa48"]))
     print(_row("model", sim))
     print("  size slope, not fitted: measured mean %+.4f sd %.4f"

@@ -26,9 +26,8 @@ generates them.  Two finite pools are shared by all genes.
    Reports 2026) measures both halves separately: the ON time scales as
    V_n^0.56 and the mean intensity during a burst as V_n^0.49, so the
    initiation rate scales as V_n^0.49 while the duty cycle does the rest.
-   eta is fitted on the liver rather than set from those numbers, and it lands
-   at 0.96 against 0.92 +- 0.10 from the five replicate estimates the burst
-   data provide, so the burst kinetics are an out-of-sample check on it.
+   The reference solution selects eta inside an interval derived from
+   five burst replicates. Its location in that interval is a constraint.
 
 2. Ribosomes.  Translation of transcript i runs at Lam_i*m_i*R/(R+K_i) with R
    the free ribosome pool,
@@ -103,7 +102,7 @@ GROUPS = ("histone", "ribosome", "mitoribosome", "mitochondrion", "other")
 # Ratio of the two size contrasts.  An additive model y = a*lv + b*lp forces
 # the size response at 4n to be exactly this much smaller than at 2n, and to be
 # perfectly correlated with it.  The liver data violate both, so the size x
-# ploidy interaction is a target of the fit.
+# ploidy interaction is a diagnostic outside the fit.
 R_SIZE_4N = float(np.log2(LIVER_V[3] / LIVER_V[2]) / np.log2(LIVER_V[1] / LIVER_V[0]))
 
 # Turnover elasticity with volume, measured in human RPE-1 (turnover_prior.py).

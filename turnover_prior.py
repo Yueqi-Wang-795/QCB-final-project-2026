@@ -27,7 +27,7 @@ V_LARGE = 3342.0
 TD_SMALL = 19.0
 TD_LARGE = 25.0
 LOG2_V = float(np.log2(V_LARGE / V_SMALL))
-DATA_DIR = os.environ.get("GD_RPE1_OUT", "data")
+DATA_DIR = os.environ.get("GD_RPE1_OUT", os.path.join(os.path.dirname(os.path.abspath(__file__)), "data"))
 
 MU_S = np.log(2.0) / TD_SMALL
 MU_L = np.log(2.0) / TD_LARGE

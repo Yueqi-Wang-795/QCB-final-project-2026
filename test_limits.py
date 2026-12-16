@@ -999,7 +999,7 @@ def test_liver_size_exponent_and_rpe1_mrna_slope_are_one_model_quantity():
     -0.004.  The mRNA side in absolute concentration then follows at +0.944,
     and in the TPM convention the published RPE-1 slopes use, at +0.155 against
     RPE-1's -0.113.  The liver is the calibration by decision, so both RPE-1
-    moments are reported as out-of-sample failures of the machinery pool's
+    moments are reported as internal mismatches of the machinery pool's
     volume elasticity and not as a free direction.
     """
     import fit as F

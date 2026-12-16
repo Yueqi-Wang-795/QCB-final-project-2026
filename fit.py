@@ -1,49 +1,8 @@
-"""Fit the global parameters of the two-pool model to the mouse liver 2x2.
+"""Liver calibration with 23 shared parameters and 35 related summaries.
 
-Design rules that keep the fit honest
--------------------------------------
-* Only *aggregate* statistics are fitted: the five group means of gamma, the
-  five group means of delta, the five group standard deviations of gamma, the
-  four overall moments (mean/sd of gamma and delta), corr(delta, gamma), and
-  five quantiles (5/25/50/75/95%) of each of a, gamma and delta.  That is 35
-  numbers for 23 parameters, so the problem is still strongly over-determined
-  and the quantiles are a genuine shape constraint rather than a free lunch.
-  The chromatin class carries only two parameters of its own - the spread of its
-  genome-titration exponent and its dilution along the joint volume x ploidy
-  axis - because chromatin proteins are titrated by the genome: the mean
-  titration exponent is exactly 1, so the class predicts a = -1 and b = +1 with
-  no free parameter, and the measured -1.033 and +0.886 are the check.
-* Per-gene parameters are never fitted.  They are drawn from priors whose
-  location is either fixed by an independent dataset (mRNA degradation
-  elasticity from human RPE-1, demand spread and error tail from the yeast and
-  RPE-1 expression data) or is the group identity itself.  Their spreads are
-  fitted, with one exception: kl_sd is fitted together with rho_kl_kd, the
-  correlation of the protein degradation elasticity with the mRNA degradation
-  elasticity, because the liver's protein size-slope budget refuses an
-  independent kl spread while the RPE-1 covariance of the protein volume slope
-  with kl demands one.  kd_sd is
-  fitted because the half-life measurement cannot pin it - at 8.4% reliability
-  its three estimators give 0.110, 0.126 and 0.148 - while the RPE-1 regression
-  of the mRNA volume slope on the degradation elasticity implies 0.211, so the
-  liver is the only thing that can arbitrate.
-* Everything else - kurtosis, the extreme 1/99% quantiles, the share of
-  negative gamma, the group standard deviations of delta, corr(a, b), the R^2
-  structure, the collapse slope, the compartment structure, the size x ploidy
-  interaction and the cross-axis prediction - is held out and reported as a
-  prediction.
-* Measurement noise is estimated from the data, not from the residual of the
-  additive fit.  Calibrating it on that residual is a tautology: the 2x2 design
-  with a zero reference leaves exactly one non-trivial residual direction, and
-  it is the interaction contrast, so any noise model scaled to reproduce
-  resid_rms reproduces the interaction exactly for every parameter vector.  The
-  two noise components are instead taken from the cycle the four published
-  contrasts have to close and from the covariance of the size contrasts with
-  the ploidy contrast; see targets.noise_model.  The tail of the error is taken
-  from replicate differences in two other datasets; see targets.noise_tail.
-  The interaction then becomes a genuine out-of-sample check, and it comes out
-  at 0.334 predicted against 0.337 observed.
-* Common random numbers are used inside the optimiser so the objective is
-  deterministic; the final numbers are re-checked on independent seeds.
+Fixed gene and error draws make optimization deterministic. scorecard.report
+resamples these draws. The interaction and transfer comparisons are internal
+diagnostics because the same populations inform the fit and the error model.
 """
 from __future__ import annotations
 
@@ -468,18 +427,21 @@ class Objective:
         self.tgt = tgt
 
 
-def score(ms: dict, tgt: dict) -> float:
-    s = 0.0
+def residuals(ms: dict, tgt: dict):
+    """Yield signed deviations in tolerance units. Tolerances are fixed weights."""
     for k in FIT_KEYS:
         tol = TOL["quantile"] if k in QKEYS else TOL[k]
-        s += ((ms[k] - tgt[k]) / tol) ** 2
+        yield k, (ms[k] - tgt[k]) / tol
     for name in FITTED_GROUPS:
-        if name not in ms["group"] or name not in tgt["group"]:
+        if name not in tgt["group"]:
             continue
         for k in GROUP_KEYS:
             tol = TOL["group_sd"] if k.endswith("_sd") else TOL["group"]
-            s += ((ms["group"][name][k] - tgt["group"][name][k]) / tol) ** 2
-    return float(s)
+            yield f"{name}.{k}", (ms["group"][name][k] - tgt["group"][name][k]) / tol
+
+
+def score(ms: dict, tgt: dict) -> float:
+    return float(sum(value**2 for _, value in residuals(ms, tgt)))
 
 
 def fit(obj: Objective, starts: list[np.ndarray], maxiter: int = 4000):

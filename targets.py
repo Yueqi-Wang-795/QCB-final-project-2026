@@ -24,17 +24,14 @@ import os
 
 import numpy as np
 import pandas as pd
-from scipy import stats
+from scipy import stats, special
 from scipy.optimize import differential_evolution
 
 from gdm import R_SIZE_4N, design_matrix
 
-DATA = os.environ.get(
-    "GD_DATA", "../genome_dilution/data/processed/hepatocyte_exponents.csv"
-)
-if not os.path.exists(DATA):
-    DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "liver", "hepatocyte_exponents.csv")
-REPLICATE_DIR = os.environ.get("GD_RPE1_OUT", "data")
+ROOT = os.path.dirname(os.path.abspath(__file__))
+DATA = os.environ.get("GD_DATA", os.path.join(ROOT, "liver", "hepatocyte_exponents.csv"))
+REPLICATE_DIR = os.environ.get("GD_RPE1_OUT", os.path.join(ROOT, "data"))
 
 _TAIL_CACHE: dict = {}
 
@@ -128,9 +125,8 @@ def noise_model(df: pd.DataFrame) -> dict:
     tau differs by a factor 2.7, which is the check that the noise model is
     right rather than merely flexible.
 
-    The interaction is a prediction of this model, not an input: its noise-only
-    spread is sqrt(kI @ Sigma_Y @ kI) and it accounts for 96% of the observed
-    0.337.
+    The interaction is an internal diagnostic. Its noise-only
+    spread is sqrt(kI @ Sigma_Y @ kI) and it accounts for about 97% of the observed contrast (SD 0.337).
 
     tau is not one number per tier either.  The tier average is dominated by the
     3933 cytosolic proteins, and the two ribosome classes are measured far more
@@ -334,7 +330,7 @@ def noise_tail() -> dict:
 
     def tails_an(pi1, pi2, phi1, phi2):
         pp, sg, _ = mixture(pi1, pi2, phi1, phi2)
-        return np.sum(pp[:, None] * 2.0 * stats.norm.sf(T[None, :] / sg[:, None]), axis=0)
+        return np.sum(pp[:, None] * 2.0 * special.ndtr(-T[None, :] / sg[:, None]), axis=0)
 
     def kurt_an(pi1, pi2, phi1, phi2):
         return mixture(pi1, pi2, phi1, phi2)[2]
@@ -343,8 +339,10 @@ def noise_tail() -> dict:
         pi1, pi2, phi1, phi2 = th
         if pi1 + pi2 >= 0.99:
             return 1e6
-        acc = tails_an(pi1, pi2, phi1, phi2)
-        ku = 3.0 * kurt_an(pi1, pi2, phi1, phi2)
+        # Evaluate the shared mixture once per optimizer step.
+        pp, sg, fourth = mixture(pi1, pi2, phi1, phi2)
+        acc = np.sum(pp[:, None] * 2.0 * special.ndtr(-T[None, :] / sg[:, None]), axis=0)
+        ku = 3.0 * fourth
         tot = 0.0
         for t, kk in target:
             tot += float(np.sum(((acc - t) / t) ** 2)) + ((ku - kk) / kk) ** 2
