@@ -33,7 +33,7 @@ not the steps, and RPE-1 measures the steps but only a volume response.
 
 In RPE-1 the genome is fixed, so P/V reduces to 1/V and the P/V exponent is
 minus the volume slope.  A global sign flip leaves every variance share
-unchanged, so the shares below are directly comparable to the liver ones.
+unchanged, but this checks only the fixed-ploidy slice of the response.
 """
 from __future__ import annotations
 
@@ -189,7 +189,8 @@ def model_liver(par: gdm.Params, group: np.ndarray, n_draw: int = N_DRAW,
         rec["share_sum"] = float(sum(rec["steps"][k]["share"] for k in STEPS))
         tr = np.concatenate(acc[c]["transcription"])
         tl = np.concatenate(acc[c]["translation"])
-        rec["corr_transcription_translation"] = float(np.corrcoef(tr, tl)[0, 1])
+        rec["corr_transcription_translation"] = (float(np.corrcoef(tr, tl)[0, 1])
+                                                   if tr.std() and tl.std() else None)
         out[c] = rec
     # the class-level variance analysis of the model's own exponent
     allk = np.concatenate([np.concatenate(acc_tot[c]) for c in CLASSES])
@@ -199,7 +200,11 @@ def model_liver(par: gdm.Params, group: np.ndarray, n_draw: int = N_DRAW,
     between = sum(int((allg == c).sum()) * (allk[allg == c].mean() - grand) ** 2
                   for c in CLASSES)
     out["_vartheta2_class"] = float(between / ((allk - grand) ** 2).sum())
-    return {"classes": out, "rpe1": rpe}
+    ordinary = [c for c in CLASSES if c != "histone"]
+    target = np.concatenate([np.concatenate(acc_tot[c]) for c in ordinary])
+    pooled = {k: share(np.concatenate([np.concatenate(acc[c][k]) for c in ordinary]), target)
+              for k in STEPS}
+    return {"classes": out, "rpe1": rpe, "nonhistone_shares": pooled}
 
 
 def model_observed(par: gdm.Params, group: np.ndarray, nm: dict,
@@ -278,7 +283,7 @@ def _mean_of_replicates(*cols) -> np.ndarray:
     return np.where(cnt > 0, np.nansum(st, axis=0) / np.maximum(cnt, 1), np.nan)
 
 
-def data_rpe1() -> dict:
+def data_rpe1(*, short_lived=True) -> dict:
     """Per-gene steps and volume slopes in RPE-1, the only place they are measured."""
     m = pd.read_csv(os.path.join(DATA_DIR, "rpe1_mrna_slopes.csv"))
     h = pd.read_csv(os.path.join(DATA_DIR, "rpe1_mrna_halflife.csv"))
@@ -296,7 +301,8 @@ def data_rpe1() -> dict:
     f1 = TP.elasticity(hp["T50_rep1_small"], hp["T50_rep1_large"])
     f2 = TP.elasticity(hp["T50_rep2_small"], hp["T50_rep2_large"])
     hp = hp.assign(kl=_mean_of_replicates(f1, f2))
-    hp = hp[keep]
+    if short_lived:
+        hp = hp[keep]
     pp = p.merge(hp[["Protein", "kl"]], on="Protein", how="inner")
     pp = pp[np.isfinite(pp["kl"]) & np.isfinite(pp["Slope_g1_avg"])]
 
@@ -307,6 +313,10 @@ def data_rpe1() -> dict:
              .merge(p, on="Protein", how="inner"))
     both = both[np.isfinite(both["avg_slope_log2"]) & np.isfinite(both["Slope_g1_avg"])]
 
+    # Require all four observables for the same gene, keeping the pre-existing
+    # small-cell protein T50 < 12 h criterion. No imputation across subsets.
+    complete = (both.merge(mm[["Gene", "kd"]], on="Gene", validate="1:1")
+                .merge(pp[["Protein", "kl"]], on="Protein", validate="1:1"))
     # measurement error of the published averages, from the replicates, so the
     # variance partition can be reported against the deconvolved spread too
     d4 = m[["log2_slope_d4_rep1", "log2_slope_d4_rep2"]].to_numpy(float)
@@ -329,6 +339,9 @@ def data_rpe1() -> dict:
         "matched": {"N": int(len(both)),
                     "m": both["avg_slope_log2"].to_numpy(float),
                     "a": both["Slope_g1_avg"].to_numpy(float)},
+        "complete": {"m": complete.avg_slope_log2.to_numpy(float),
+                     "a": complete.Slope_g1_avg.to_numpy(float),
+                     "kd": complete.kd.to_numpy(float), "kl": complete.kl.to_numpy(float)},
         "kd_reliability": TP.mrna_deconvolved(),
         "kl_reliability": TP.protein_deconvolved(),
     }
@@ -338,6 +351,39 @@ def data_rpe1() -> dict:
 def share(x: np.ndarray, y: np.ndarray) -> float:
     """Cov(x, y)/Var(y), the exact additive share of x in the variance of y."""
     return float(np.cov(x, y)[0, 1] / y.var(ddof=1))
+
+
+def matched_partition(rpe, data, n_boot=10000, seed=SEED):
+    """Signed contributions to protein slope variance at fixed ploidy.
+
+    Assume steady state and volume-independent gene dosage. Constants drop
+    out of covariances. RNA and protein synthesis terms in the data are
+    residuals, not direct rate measurements. The simulated population is
+    unselected and is not a one-to-one fit to the short-lived proteins.
+    """
+    keys = ("transcription", "translation", "prot_deg", "mrna_deg")
+    complete = data["complete"]
+    m, a, kd, kl = (complete[k] for k in ("m", "a", "kd", "kl"))
+    terms = np.column_stack([m + kd + 1, a - m + kl, -kl, -kd])
+    np.testing.assert_allclose(terms.sum(axis=1) - 1, a, atol=1e-12)
+    model = np.array([share(rpe["a_steps"][k], rpe["a"]) for k in keys])
+    observed = np.array([share(col, a) for col in terms.T])
+    # Resample whole genes to preserve cross-step dependence within a gene.
+    ix = np.random.default_rng(seed).integers(len(a), size=(n_boot, len(a)))
+    centered = a[ix] - a[ix].mean(axis=1, keepdims=True)
+    ss = np.sum(centered**2, axis=1)
+    boot = np.einsum("ij,ijk->ik", centered, terms[ix]) / ss[:, None]
+    order = np.argsort(-np.abs(model))
+    ranking = np.argsort(-np.abs(boot), axis=1)
+    return {"N": len(a), "n_boot": n_boot, "seed": seed,
+            "model": dict(zip(keys, model)), "data": dict(zip(keys, observed)),
+            "data_ci95": dict(zip(keys, np.quantile(boot, [.025, .975], axis=0).T.tolist())),
+            "model_order_abs": [keys[j] for j in order],
+            "data_order_abs": [keys[j] for j in np.argsort(-np.abs(observed))],
+            "rank_match_frequency": float(np.mean((ranking == order).all(axis=1))),
+            "first_two_frequency": float(np.mean((ranking[:, :2] == order[:2]).all(axis=1))),
+            "mrna_channel_full": share(data["matched"]["m"], data["matched"]["a"]),
+            "mrna_channel_model": share(rpe["m"], rpe["a"])}
 
 
 def partition(rpe: dict, data: dict) -> dict:
@@ -433,13 +479,19 @@ def main(path: str = "fit_joint.json") -> None:
     dl = data_liver(df)
     dr = data_rpe1()
     part = partition(mod["rpe1"], dr)
+    part["matched_protein_variance"] = matched_partition(mod["rpe1"], dr)
+    part["sensitivity_all_half_lives"] = matched_partition(
+        mod["rpe1"], data_rpe1(short_lived=False))
+    print("Fixed-ploidy RPE-1, four matched observables. Synthesis terms inferred.")
+    print(part["matched_protein_variance"])
 
     rep = {"params_from": path, "eta": float(par.eta),
+           "model_liver_nonhistone_shares": mod["nonhistone_shares"],
            "model_liver": mod["classes"], "model_observed": obs,
            "data_liver": dl, "rpe1": part}
     stem = os.path.splitext(os.path.basename(path))[0].replace("fit_", "")
     with open("step_contributions_%s.json" % stem, "w") as f:
-        json.dump(rep, f, indent=1, default=float)
+        json.dump(rep, f, indent=1, default=float, allow_nan=False)
 
     print("P/V exponent k = sum over steps, no-intercept regression on log2(P/V)")
     print("%-14s %8s %8s %8s %8s %8s %8s %8s"
@@ -478,7 +530,7 @@ def main(path: str = "fit_joint.json") -> None:
               % (c, st["dosage"]["share"], st["transcription"]["share"],
                  st["translation"]["share"], st["mrna_deg"]["share"],
                  st["prot_deg"]["share"], st["dilution"]["share"],
-                 mo["corr_transcription_translation"]))
+                 mo["corr_transcription_translation"] if mo["corr_transcription_translation"] is not None else np.nan))
     print("  the shares sum to one by construction, a negative share means the")
     print("  step is anti-correlated with the rest")
     print()

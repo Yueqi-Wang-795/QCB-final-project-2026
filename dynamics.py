@@ -26,9 +26,8 @@ Three published observations are checked here.
    That is a structural prediction, not a fit.
 2. The Cell Reports 2026 time course, where CCND1 manipulation moves the cells
    from 2655 fL to 1541 fL (small line) or 3342 fL (large line) over five days.
-3. Burst kinetics.  The two-state promoter with k_on = a_i*E and k_off = q_i/E
-   predicts ON ~ E, OFF ~ 1/E and therefore ON*OFF independent of size, which
-   is what the measured exponents (ON ~ V_n^0.56, OFF ~ V_n^-0.50) say.
+3. Burst kinetics. A reporter-specific exponent zeta scales the common
+   switching timescale. It affects durations but cancels from the duty cycle.
 
 The integrator solves the fixed-volume problem: the amounts relax to production
 over degradation alone, so its fixed point is the varrho_m = varrho_p = 0 branch of
@@ -242,37 +241,41 @@ def volume_ramp(v_tilde_start: float, v_tilde_end: float, t_end: float, t_lag: f
     return f
 
 
-def burst_scaling(par: Params, g: Genes, v_grid: np.ndarray) -> dict:
-    """ON time, OFF time, burst size and amplitude predicted by the promoter scheme.
+def switching_rates(x, w, v, zeta, *, n=2.0, tau=1.0):
+    """Return OFF->ON and ON->OFF rates in inverse units of tau.
 
-    k_on = a_i*E and k_off = q_i/E, so the duty cycle is theta_i = E^2/(E^2+w_i^2)
-    with w_i^2 = q_i/a_i.  ON duration is 1/k_off = E/q_i and OFF duration is
-    1/k_on = 1/(a_i E); their product is independent of E, so ON and OFF scale
-    with equal and opposite exponents for every gene.  The initiation rate while
-    ON scales as E^eta, so the burst size is E^eta*ON and the mean intensity
-    during a burst - what the MS2 traces measure as auc/length - is E^eta.
+    x and w share the reference machinery scale. tau is a baseline time, not
+    inferred from the slopes. Only the two measured reporters have zeta fits.
+    """
+    x, w, v, zeta, tau, n = np.broadcast_arrays(x, w, v, zeta, tau, n)
+    if not np.isfinite(zeta).all() or any(
+            not (np.isfinite(a) & (a > 0)).all() for a in (x, w, v, tau, n)):
+        raise ValueError("finite zeta and positive finite x, w, v, tau, n required")
+    odds_root = (x / w) ** (n / 2)
+    frequency = v ** (-zeta / 2) / tau
+    return frequency * odds_root, frequency / odds_root
 
-    The period ON+OFF is *not* invariant: it is E/q_i + 1/(a_i E), which falls as
-    1/E for a gene that is mostly off and rises as E for a gene that is mostly
-    on, so the burst frequency response is gene-specific even though the ON and
-    OFF responses are not.
 
-    Returns the per-gene arrays (genes x volumes) under "on_g" etc. and their
-    medians under "on" etc.
+def burst_scaling(par: Params, g: Genes, v_grid: np.ndarray, *, zeta) -> dict:
+    """Relative durations for a supplied reporter scenario or one zeta per free gene.
+
+    For n=2, h_on = h_x + zeta/2, h_off = -h_x + zeta/2.
+    tau=1 sets the duration unit. Amplitude scales as x**eta at fixed growth.
     """
     free = ~g.dna
-    w2 = np.exp(2.0 * g.lnw[free])            # q_i/a_i in units of E_0^2
+    w = np.exp(g.lnw[free])
+    ref = gdm.reference_state(par, g)
     nv = v_grid.size
     on_g = np.empty((free.sum(), nv))
     off_g = np.empty_like(on_g)
     amp_g = np.empty_like(on_g)
     theta_g = np.empty_like(on_g)
     for j, v_tilde in enumerate(v_grid):
-        ref = gdm.reference_state(par, g)
         st = gdm.steady(par, g, float(v_tilde), 1.0, ref)
         x = st["x"]
-        on_g[:, j] = x / np.sqrt(w2)          # proportional to E/q_i
-        off_g[:, j] = np.sqrt(w2) / x         # proportional to 1/(a_i E)
+        kon, koff = switching_rates(x, w, v_tilde, zeta, n=par.n)
+        on_g[:, j] = 1 / koff
+        off_g[:, j] = 1 / kon
         amp_g[:, j] = x ** par.eta
         theta_g[:, j] = st["theta"][free]
     burst_g = amp_g * on_g

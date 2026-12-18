@@ -1,0 +1,79 @@
+\documentclass[12pt]{article}
+\usepackage{amsmath,amssymb,xcolor}
+\definecolor{ink}{HTML}{142E43}
+\definecolor{tx}{HTML}{006F72}
+\definecolor{tl}{HTML}{AB491F}
+\pdfhorigin=0pt
+\pdfvorigin=0pt
+\newcommand{\eqpage}[1]{\setbox0=\hbox{\kern4pt\color{ink}$\displaystyle #1$\kern4pt}\pdfpagewidth=\wd0\pdfpageheight=\dimexpr\ht0+\dp0+8pt\relax\shipout\vbox{\kern4pt\box0\kern4pt}}
+\begin{document}
+% Slide 2
+% units
+\eqpage{v=\frac{V}{775\ \mathrm{fL}},\quad s=\frac{P}{2\mathrm{n}},\quad G=\frac{s}{v}}
+% Slide 2
+% ratios
+\eqpage{\begin{aligned}C_1&=\log_2\frac{c_{L2}}{c_{S2}},&C_2&=\log_2\frac{c_{L4}}{c_{S4}}\\[5pt] C_3&=\log_2\frac{c_{S4}}{c_{S2}},&C_4&=\log_2\frac{c_{L4}}{c_{L2}}\end{aligned}}
+% Slide 3
+% plane
+\eqpage{\begin{aligned}\log_2\frac{c_i}{c_{i,0}}&=a_i\log_2v+\gamma_i\log_2s\\[5pt]&=\gamma_i\log_2G+\delta_i\log_2v\\[5pt]\delta_i&=a_i+\gamma_i\end{aligned}}
+% Slide 3
+% reg
+\eqpage{\begin{aligned}z_i&=(0,C_{1i},C_{3i},C_{3i}+C_{2i})^\top\\[4pt]X_j&=(\log_2 v_j,\log_2 s_j)\\[4pt](\hat a_i,\hat\gamma_i)^\top&=(X^\top X)^{-1}X^\top z_i\end{aligned}}
+% Slide 4
+% damping
+\eqpage{b_{\rm raw}=\frac{\mathrm{Cov}(m',a')}{\mathrm{Var}(m')},\qquad b_{\rm corr}=\frac{\mathrm{Cov}(m',a')}{\mathrm{Var}(m')-\sigma^2_{\rm error,m}}}
+% Slide 5
+% ode
+\eqpage{\begin{aligned}\frac{dm_i}{dt}&=\underbrace{\color{tx}k_{\mathrm{tx},i}\,s(t)\,\theta_i(E)\,J_i}_{\text{RNA synthesis}}-\underbrace{\omega_i(V)\,m_i}_{\text{RNA loss}}\\[9pt]\frac{dp_i}{dt}&=\underbrace{\color{tl}\lambda_i\,m_i\,\rho_i(R)}_{\text{protein synthesis}}-\underbrace{\Lambda_i(V)\,p_i}_{\text{protein loss}}\\[9pt]\frac{dV}{dt}&=\mu(t)\,V,\qquad c_i=\frac{p_i}{V}\end{aligned}}
+% Slide 5
+% turn
+\eqpage{\begin{aligned}\omega_i(V)&=\omega_0\,v^{k_{d,i}},&\omega_0&=\frac{\ln 2}{4.75\,\mathrm{h}}\\[6pt]\Lambda_i(V)&=\Lambda_0\,v^{k_{\ell,i}},&\Lambda_0&=\frac{\ln 2}{21.3\,\mathrm{h}}\end{aligned}}
+% Slide 6
+% sum
+\eqpage{h_Z=\frac{\Delta\log Z}{\Delta\log v},\qquad \zeta_i=h_{\mathrm{ON},i}+h_{\mathrm{OFF},i}=h_{T_{\mathrm{ON},i}T_{\mathrm{OFF},i}}}
+% Slide 7
+% rates
+\eqpage{\begin{aligned}k_{\rm on}&=\frac{x}{w_i\tau_i}\,v^{-\zeta_i/2},\qquad k_{\rm off}=\frac{w_i}{x\tau_i}\,v^{-\zeta_i/2}\\[6pt]\dot\theta_i&=k_{\rm on}(1-\theta_i)-k_{\rm off}\theta_i\\[6pt]\theta_i^*&=\frac{k_{\rm on}}{k_{\rm on}+k_{\rm off}}=\frac{x^2}{x^2+w_i^2}\\[6pt]T_{\rm ON}T_{\rm OFF}&=\frac{1}{k_{\rm off}k_{\rm on}}=\tau_i^2\,v^{\zeta_i}\end{aligned}}
+% Slide 7
+% eta2
+\eqpage{h_x=\frac{h_{\rm ON}-h_{\rm OFF}}2,\qquad \widehat\eta=\frac{h_{\rm AUC}-h_{\rm ON}}{h_x}}
+% Slide 8
+% mass2
+\eqpage{E+P\sum_{i\in\mathcal F}N_i u_i\theta_i=E_{\rm tot},\qquad x=\frac{E}{E_{{\rm tot},0}}}
+% Slide 8
+% x2
+\eqpage{\begin{aligned}x+\chi s\langle\theta\rangle&=v^{\alpha_V}s^{\alpha_P}g^{\alpha_g}\\[6pt]\theta_i&=\frac{x^2}{x^2+w_i^2},\quad J_i=\left(\frac{x}{x_0}\right)^\eta g^{\xi_i}\end{aligned}}
+% Slide 9
+% y2
+\eqpage{\begin{aligned}y&=\frac{R}{R_{{\rm tot},0}},\quad \rho_i=\frac{y}{y+K_i+S_i}\\[6pt]y+\sum_i M_i\rho_i&=v^{\beta_V}s^{\beta_P}g^{\beta_g}\end{aligned}}
+% Slide 9
+% load2
+\eqpage{M_i=\psi D_i\frac{s\theta_i J_i}{\theta_{0,i}T_{m,i}},\quad S_i=\frac{\kappa M_i}{\langle M\rangle_{M>0}}}
+% Slide 10
+% steady
+\eqpage{m_i^*=\frac{k_{\mathrm{tx},i}\,s\,\theta_i J_i}{\omega_i},\qquad p_i^*=\frac{\lambda_i\,m_i^*\,\rho_i}{\Lambda_i}}
+% Slide 10
+% cover
+\eqpage{\displaystyle\frac{c_i}{c_{i,0}}=\underbrace{\frac{s}{v}}_{\text{DNA per volume}}\;\underbrace{\color{tx}J_i\frac{\theta_i}{\theta_{0,i}}}_{\text{transcription}}\;\underbrace{\color{tl}\frac{\rho_i}{\rho_{0,i}}}_{\text{translation}}\;\underbrace{\frac{1}{T_{m,i}T_{p,i}}}_{\text{turnover}}}
+% Slide 10
+% hist2
+\eqpage{\frac{c_i}{c_{i,0}}=G^{k_i}(sv)^{-d_c},\quad k_i=1+\sigma_k \varepsilon_i,\quad \varepsilon_i\sim\mathcal N(0,1)}
+% Slide 10
+% comp
+\eqpage{T_{m,i}=v^{k_{d,i}},\quad T_{p,i}=v^{k_{\ell,i}},\quad z_{ij}^{\rm model}=\log_2(c_{ij}/c_{i,0})}
+% Slide 11
+% loss
+\eqpage{\begin{aligned}r_j&=\frac{t_j^{\mathrm{sim}}-t_j^{\mathrm{data}}}{\epsilon_j},\qquad L_{\mathrm{liver}}=\sum_{j=1}^{35} r_j^2\\[5pt] b_*&=\tfrac12(b_{\mathrm{RPE}}+b_{\mathrm{yeast}})=0.584\\[5pt]L_{\mathrm{joint}}&=L_{\mathrm{liver}}+\lambda\left(\frac{b_{\mathrm{sim}}-b_*}{\epsilon_b}\right)^2+\mathcal P\end{aligned}}
+% Slide 13
+% share
+\eqpage{\begin{aligned}a_i^\prime&=m_i^\prime+t_{{\rm tl},i}-k_{\ell,i}\\ m_i^\prime&=t_{{\rm tx},i}-k_{d,i}-1\\[5pt]t_{{\rm tx},i}&=m_i^\prime+k_{d,i}+1\\ t_{{\rm tl},i}&=a_i^\prime-m_i^\prime+k_{\ell,i}\end{aligned}}
+% Slide 13
+% var
+\eqpage{W_j=\frac{\mathrm{Cov}(t_j,a^\prime)}{\mathrm{Var}(a^\prime)},\qquad \sum_j W_j=1}
+% Slide 13
+% anova
+\eqpage{\hat k_i=\frac{\sum_j z_{ij}\log_2G_j}{\sum_j(\log_2G_j)^2},\quad \eta_{\rm class}^2=\frac{SS_{\rm between}}{SS_{\rm total}}}
+% Slide 5
+% coeff
+\eqpage{k=\frac{\ln 2}{T_{50}}-\mu,\qquad h_k=\frac{\ln(k_L/k_S)}{\ln(V_L/V_S)}}
+\end{document}

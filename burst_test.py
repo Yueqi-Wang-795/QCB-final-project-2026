@@ -1,8 +1,7 @@
 """Descriptive MS2 burst regressions for RAB7A and RHOA.
 
-Five replicate estimates constrain eta. The sum of ON and OFF duration
-exponents tests the symmetric switching assumption separately. Pooled
-regression errors assume independent estimates and are descriptive only.
+Estimate the switching timescale separately for each reporter. The
+replicate holdout tests the exponent sum, not the two individual slopes.
 """
 from __future__ import annotations
 
@@ -41,6 +40,14 @@ def _binned_slope(lx: np.ndarray, ly: np.ndarray, nbins: int = NBIN):
     return float(slope), se
 
 
+def infer_eta(on, off, amplitude):
+    """At n=2 the log slope of free machinery is half the duration contrast."""
+    hx = (on - off) / 2
+    if not np.isfinite(hx) or abs(hx) < 1e-8:
+        raise ValueError("duration slopes do not identify the amplitude elasticity")
+    return float(amplitude / hx)
+
+
 def measured() -> dict:
     d = pd.read_csv(DATA)
     out = {}
@@ -64,19 +71,10 @@ def measured() -> dict:
         rec["period"] = s
         rec["period_se"] = se
         rec["on_times_off"] = rec["on"] + rec["off"]
-        rec["on_off_se"] = float(np.hypot(rec["on_se"], rec["off_se"]))
-        rec["on_off_z"] = rec["on_times_off"] / rec["on_off_se"]
-        rec["on_off_ratio"] = abs(rec["on"] / rec["off"])
-        rec["eta"] = rec["burst"] / rec["on"] - 1.0
-        # delta method on eta = burst/on - 1, with the two slopes independent
-        rec["eta_se"] = float(np.hypot(rec["burst_se"] / rec["on"],
-                                       rec["burst"] * rec["on_se"] / rec["on"] ** 2))
+        rec["eta"] = infer_eta(rec["on"], rec["off"], rec["amp"])
         rec["n_on"] = int(len(on))
         rec["n_off"] = int(len(off))
         rec["n_tracks"] = int(len(j))
-        # eta per replicate: the delta-method error above is a within-sample error
-        # on one pooled regression, so it cannot see the between-replicate spread
-        # that is the real uncertainty of a single gene's eta
         reps = []
         for rname, rsub in sub.groupby("rep"):
             ron = rsub[rsub.kind == "on"]
@@ -88,7 +86,7 @@ def measured() -> dict:
             soff, _ = _binned_slope(np.log(roff.period_avg_nuc_vol_um3.to_numpy()),
                                     np.log(roff.length_min.to_numpy()))
             reps.append({"off": soff, "on_times_off": son + soff, "rep": str(rname), "n_on": int(len(ron)), "on": son,
-                         "burst": sbu, "eta": sbu / son - 1.0})
+                         "burst": sbu, "eta": infer_eta(son, soff, sbu - son)})
         rec["eta_by_rep"] = reps
         rec["eta_rep_mean"] = float(np.mean([r["eta"] for r in reps]))
         rec["eta_rep_sd"] = float(np.std([r["eta"] for r in reps], ddof=1))
@@ -96,17 +94,34 @@ def measured() -> dict:
     return out
 
 
-def predicted(par: gdm.Params, n_genes: int = 3000, seed: int = 0,
+def holdout(rows):
+    """Leave out one replicate and average the others of the same gene."""
+    cases = []
+    for gene, row in rows.items():
+        reps = row["eta_by_rep"]
+        if len(reps) < 2:
+            raise ValueError("at least two replicates required per reporter")
+        for i, rep in enumerate(reps):
+            pred = np.mean([a["on_times_off"] for j, a in enumerate(reps) if j != i])
+            cases.append(dict(gene=gene, rep=rep["rep"], predicted=float(pred),
+                              measured=rep["on_times_off"]))
+    y = np.array([c["measured"] for c in cases])
+    p = np.array([c["predicted"] for c in cases])
+    return dict(cases=cases, rmse=float(np.mean((p-y)**2)**0.5),
+                zero_rmse=float(np.mean(y**2)**0.5))
+
+
+def predicted(par: gdm.Params, zeta: float, n_genes: int = 3000, seed: int = 0,
               vmin: float = 0.6, vmax: float = 2.4) -> dict:
-    """Model exponents of the burst quantities with respect to cell volume."""
+    """Shared-pool prediction conditional on a measured timescale exponent."""
     rng = np.random.default_rng(seed)
     grp = np.array(["other"] * n_genes, dtype=object)
     g = gdm.draw_genes(par, grp, rng)
     v = np.exp(np.linspace(np.log(vmin), np.log(vmax), 9))
-    b = dynamics.burst_scaling(par, g, v)
+    b = dynamics.burst_scaling(par, g, v, zeta=zeta)
     ex = dict(b["exponents"])
     ex["on_times_off"] = ex["on"] + ex["off"]
-    ex["amp_over_on"] = ex["amp"] - ex["on"]
+    ex["zeta"] = float(zeta)
     ex["eta"] = float(par.eta)
     ex["period_gene_q"] = np.quantile(b["exponents_gene"]["period"], [0.05, 0.5, 0.95]).tolist()
     ex["on_gene_q"] = np.quantile(b["exponents_gene"]["on"], [0.05, 0.5, 0.95]).tolist()
@@ -116,19 +131,21 @@ def predicted(par: gdm.Params, n_genes: int = 3000, seed: int = 0,
 def main(path: str = "fit_local.json", n_genes: int = 3000) -> dict:
     _, par = F.load_json(path)
     meas = measured()
-    pred = predicted(par, n_genes=n_genes)
-
-    print("Symmetric switching predicts zero for the sum of duration exponents.")
-    print("Nuclear volume, binned log regressions. Replicates are shown separately.")
+    pred = {g: predicted(par, row["on_times_off"], n_genes=n_genes)
+            for g, row in meas.items()}
+    cv = holdout(meas)
+    print(f"Replicate RMSE of duration exponent sum {cv['rmse']:.4f}, zero baseline {cv['zero_rmse']:.4f}")
     for gene, row in meas.items():
-        print(f"{gene} pooled ON + OFF = {row['on_times_off']:+.4f}")
+        print(f"{gene} calibrated zeta {row['on_times_off']:+.4f}, "
+              f"observed ON/OFF {row['on']:+.4f}/{row['off']:+.4f}, "
+              f"model {pred[gene]['on']:+.4f}/{pred[gene]['off']:+.4f}")
         for rep in row["eta_by_rep"]:
             print(f"  {rep['rep']} ON {rep['on']:+.4f} OFF {rep['off']:+.4f} "
                   f"sum {rep['on_times_off']:+.4f} eta {rep['eta']:.4f}")
-    print(f"Model eta = {par.eta:.4f}. Burst estimates constrain the reference fit.")
-    print("The ratio is unstable when the ON slope approaches zero.")
+    print(f"Model eta = {par.eta:.4f}. Reference parameters held fixed.")
+    print("The ratio is unstable when ON and OFF slopes approach each other.")
     print("Pooled bin errors do not quantify uncertainty across experiments.")
-    return {"measured": meas, "predicted": pred}
+    return {"measured": meas, "predicted": pred, "holdout": cv}
 
 
 if __name__ == "__main__":

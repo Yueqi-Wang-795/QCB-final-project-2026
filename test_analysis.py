@@ -7,6 +7,9 @@ import unittest
 import numpy as np
 
 import analyse
+import burst_test
+import dynamics
+import step_contributions as steps
 import fit
 import gdm
 import rapamycin_test as drug
@@ -86,23 +89,94 @@ class AnalysisTests(unittest.TestCase):
         deck = analyse.ROOT / "presentation/Cell_size_and_protein_concentration.pptx"
         liver = self.report["liver"]
         with zipfile.ZipFile(deck) as z:
-            def numbers(index):
-                chart = ET.fromstring(z.read(f"ppt/slides/charts/chart{index}.xml"))
-                return [[float(v.text) for v in series.findall(".//{*}val//{*}pt/{*}v")]
-                        for series in chart.findall(".//{*}ser")]
+            # Identify panels by series and labels so slide reordering is safe.
+            plots = {}
+            slides = []
+            for name in z.namelist():
+                if "/charts/chart" in name and name.endswith(".xml"):
+                    chart = ET.fromstring(z.read(name))
+                    series = chart.findall(".//{*}ser")
+                    keys = tuple(r.findtext(".//{*}tx//{*}v") for r in series)
+                    plots.setdefault(keys, []).append([
+                        [float(v.text) for v in r.findall(".//{*}val//{*}pt/{*}v")]
+                        for r in series
+                    ])
+                elif name.startswith("ppt/slides/slide") and name.endswith(".xml"):
+                    slides.append(" ".join(ET.fromstring(z.read(name)).itertext()))
 
-            classes = ("histone", "ribosome", "mitoribosome", "other", "mitochondrion")
-            np.testing.assert_allclose(numbers(1)[0], [liver["classes"][g]["fold_2n"] for g in classes])
+            def numbers(*keys):
+                self.assertEqual(len(plots.get(keys, [])), 1, keys)
+                return plots[keys][0]
+
+            self.assertEqual(len(slides), 14)
+            self.assertFalse(any("?" in t or "？" in t for t in slides))
             contrasts = ("xp_sd_c3", "xp_sd_c1", "xp_sd_same_size")
-            np.testing.assert_allclose(numbers(2)[0], [liver["observed"][k] for k in contrasts])
+            np.testing.assert_allclose(numbers("Observed SD", "Model SD"), [
+                [liver[source][k] for k in contrasts] for source in ("observed", "simulation")
+            ])
             rows = [self.report["damping"][k] for k in ("RPE-1", "Yeast")]
-            np.testing.assert_allclose(numbers(4), [
+            np.testing.assert_allclose(numbers("Observed", "Full model", "Fixed occupancy"), [
                 [r["observed"]["slope_corrected"] for r in rows],
                 [r["model"]["slope"] for r in rows],
                 [r["fixed_occupancy"] for r in rows],
             ])
-            for i, val in [(9, liver["cross_axis"]["rmse_model"]), (13, liver["noise_sd"]),
-                           (14, self.report["rapamycin"]["remaining_rapa48"]["corr"]),
-                           (15, self.report["burst"]["model_eta"])]:
-                slide = ET.fromstring(z.read(f"ppt/slides/slide{i}.xml"))
-                self.assertIn(format(val, ".4f" if i in (9, 13) else ".3f"), "".join(slide.itertext()))
+            for label, val, precision in [
+                ("RMSE", liver["cross_axis"]["rmse_model"], 4),
+                ("RAB7A", self.report["burst"]["genes"]["RAB7A"]["on_times_off"], 3),
+                ("RHOA", self.report["burst"]["genes"]["RHOA"]["on_times_off"], 3),
+                ("replicates", self.report["burst"]["holdout"]["rmse"], 3),
+                ("replicates", self.report["burst"]["holdout"]["zero_rmse"], 3),
+            ]:
+                self.assertTrue(any(label in slide and f"{val:.{precision}f}" in slide.replace("−", "-")
+                                    for slide in slides), label)
+            rank = self.ranking()
+            final = next(slide for slide in slides if "49 genes" in slide)
+            for row in (rank["model_liver_nonhistone_shares"],
+                        rank["rpe1"]["matched_protein_variance"]["model"],
+                        rank["rpe1"]["matched_protein_variance"]["data"],
+                        rank["rpe1"]["sensitivity_all_half_lives"]["data"]):
+                for key in ("transcription", "translation", "mrna_deg", "prot_deg"):
+                    self.assertIn(f"{row[key]:.3f}", final.replace("−", "-"))
+
+    @staticmethod
+    def ranking():
+        path = analyse.ROOT / "step_contributions_joint.json"
+        return json.loads(path.read_text(encoding="utf-8"))
+
+    def test_rates_retain_occupancy_but_change_durations(self):
+        x = np.array([.05, .2, .4])
+        v = np.array([.75, 1., 2.])
+        for row in self.report["burst"]["genes"].values():
+            zeta = row["on_times_off"]
+            on, off = dynamics.switching_rates(x, .2, v, zeta, tau=3)
+            np.testing.assert_allclose(on/(on+off), x**2/(x**2+.2**2))
+            np.testing.assert_allclose(1/(on*off), 9*v**zeta)
+            self.assertNotEqual(zeta, 0)
+            self.assertAlmostEqual(row["conditional"]["on_times_off"], zeta)
+        with self.assertRaises(ValueError):
+            burst_test.infer_eta(.2, .2, 1.)
+        cv = burst_test.holdout(burst_test.measured())
+        self.assertEqual(len(cv["cases"]), 5)
+        for case in cv["cases"]:
+            others = [x["measured"] for x in cv["cases"]
+                      if x["gene"] == case["gene"] and x["rep"] != case["rep"]]
+            self.assertAlmostEqual(case["predicted"], np.mean(others))
+        self.assertLess(cv["rmse"], cv["zero_rmse"])
+
+    def test_matched_step_comparison(self):
+        saved = self.ranking()
+        np.testing.assert_allclose(steps.pv_exponent(targets.reconstruct(self.frame)),
+                                   self.frame.k_genome, atol=1e-12)
+        rpe_model = steps.model_liver(self.par, self.group, rpe1_only=True)["rpe1"]
+        for name, n in (("matched_protein_variance", 49), ("sensitivity_all_half_lives", 285)):
+            raw = steps.data_rpe1(short_lived=n == 49)
+            rec = steps.matched_partition(rpe_model, raw)
+            self.assertEqual(rec["N"], n)
+            for source in ("data", "model"):
+                self.assertAlmostEqual(sum(rec[source].values()), 1.)
+                for key, value in rec[source].items():
+                    self.assertAlmostEqual(value, saved["rpe1"][name][source][key])
+            self.assertEqual(rec["rank_match_frequency"], saved["rpe1"][name]["rank_match_frequency"])
+            self.assertEqual(rec["model_order_abs"] == rec["data_order_abs"], n == 49)
+            if n == 49:
+                self.assertLess(rec["data"]["mrna_deg"] * rec["model"]["mrna_deg"], 0.)

@@ -428,15 +428,12 @@ def main() -> None:
               % (rec["eta"], rec["liver"], rec["kd_sd"], rec["sd_lnw"],
                  rec["sd_lnk"], len(rec["runs"])), flush=True)
 
-    # Eta is bounded by the burst measurement rather than pinned by the liver.
-    # The five replicate-level estimates are the only direct measurement of eta
-    # the package has, and the profile above is what shows the liver's own free
-    # optimum cannot be used: it sits at eta = 1.42, five replicate standard
-    # deviations away.  The delivered liver point is therefore the optimum of the
-    # liver objective with eta free inside that band, not a point chosen inside it.
-    if "eta_band" not in out:
-        out["eta_band"] = burst_band()
-        dump(out)
+    # Do not mix cached optimizations under different kinetic assumptions.
+    current = burst_band()
+    if "eta_band" in out and not np.allclose(out["eta_band"]["band"], current["band"]):
+        raise ValueError("Historical eta band in checkpoint. Start a fresh output for a new fit.")
+    out["eta_band"] = current
+    dump(out)
     band = out["eta_band"]["band"]
     print("burst eta %.4f from %d replicates, band %.4f %.4f"
           % (out["eta_band"]["mean"], len(out["eta_band"]["replicates"]),

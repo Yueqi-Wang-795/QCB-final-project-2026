@@ -661,14 +661,8 @@ def test_the_kappa_endpoint_is_the_peak_of_the_occupancy_distribution():
 def test_eta_is_free_inside_the_burst_band_and_the_damping_still_closes():
     """eta is free inside the burst band, and the damping closes without leaving it.
 
-    eta is the elasticity of the initiation rate of an ON promoter with respect
-    to free machinery, and burst / ON measures it directly: RAB7A gives 0.875
-    and its three replicates give 0.916 / 0.864 / 0.843, RHOA's two give 1.091
-    and 0.862.  Those five replicate estimates give a band of 0.711 to 1.119,
-    and eta is free inside it rather than pinned at a calibration value.  The
-    liver on its own now sits inside both bands at once - eta 1.006 with a
-    damping slope of 0.569, inside the measured 0.559 to 0.608 - so the damping
-    costs 0.127 of liver loss and moves eta up to 1.094 rather than down.
+    The revised timescale cancels from the steady state. Re-evaluate the
+    saved parameters against the revised replicate band.
 
     The pinned rows of the trade-off curve hold eta at 1.0, the value the liver
     profile prefers, which is itself inside the burst band, so they price the
@@ -761,56 +755,23 @@ def test_the_joint_solution_still_fits_the_liver():
 
 
 def test_the_burst_eta_is_a_replicate_level_measurement_not_a_single_fit():
-    """RAB7A's eta = 0.875 is reproduced by each of its three replicates separately.
-
-    The delta-method error on eta = burst/ON - 1 is a within-sample error on one
-    pooled regression, so on its own it cannot tell whether 0.875 is a property
-    of the gene or of the run that produced it.  Recomputing the ratio inside
-    each replicate gives 0.916, 0.864 and 0.843 - a between-replicate spread of
-    0.038, tighter than the 0.089 delta error - and RHOA's two replicates give
-    1.091 and 0.862 on a gene whose ON exponent is itself indistinguishable
-    from zero.  Every one of the five estimates lies above 0.84, so a joint fit
-    that reaches the damping with eta = 0.19 is excluded by all of them and not
-    by one outlier.
-
-    The joint solution's eta is 1.094, 1.75 replicate standard deviations from
-    the mean of the five estimates, and RHOA's pooled eta is 0.973 with a delta
-    error of 1.30, so the second gene carries no information against it.  The
-    liver agrees with the burst band instead of competing with it: the eta
-    profile of the objective - eta fixed, everything else re-optimised - spans
-    0.359 across eta 0.6 to 2.6 and its own minimum sits at eta 1.0, inside the
-    band 0.711 to 1.119, so the band costs the liver nothing and eta is pinned
-    by the liver fit itself.
-    """
+    """Check the inferred elasticity and its descriptive band on both genes."""
     import json
-
     import burst_test as B
     import fit as F
-
     meas = B.measured()
-    rab, rho = meas["RAB7A"], meas["RHOA"]
-
-    assert len(rab["eta_by_rep"]) == 3, rab["eta_by_rep"]
-    assert len(rho["eta_by_rep"]) == 2, rho["eta_by_rep"]
-    etas = [x["eta"] for x in rab["eta_by_rep"]]
-    assert all(e > 0.84 for e in etas), etas
-    # the replicates agree with each other better than the pooled fit's own error
-    assert rab["eta_rep_sd"] < rab["eta_se"], (rab["eta_rep_sd"], rab["eta_se"])
-    assert abs(rab["eta_rep_mean"] - rab["eta"]) < 0.02, (rab["eta_rep_mean"], rab["eta"])
-    # every replicate of either gene excludes the eta the damping fit wants
-    every = etas + [x["eta"] for x in rho["eta_by_rep"]]
-    assert min(every) > 0.84, every
-
     _, par = F.load_json("fit_joint.json")
-    five = np.array(every)
-    assert abs(par.eta - five.mean()) < 2.0 * five.std(ddof=1), (
-        par.eta, five.mean(), five.std(ddof=1))
-    # the second gene cannot exclude it either
-    assert rho["eta_se"] > 1.0, rho["eta_se"]
-
+    every = []
+    for gene, count in (("RAB7A", 3), ("RHOA", 2)):
+        reps = meas[gene]["eta_by_rep"]
+        assert len(reps) == count
+        for row in reps:
+            hx = (row["on"] - row["off"]) / 2
+            assert np.isclose(row["eta"] * hx, row["burst"] - row["on"])
+            every.append(row["eta"])
     band = json.load(open("burst_band.json"))["band"]
-    assert band[0] < par.eta < band[1], (par.eta, band)
-
+    assert np.allclose(band, np.mean(every) + np.array([-2, 2])*np.std(every, ddof=1))
+    assert band[0] < par.eta < band[1]
     prof = json.load(open("refit_on_final_tail.json"))["eta_profile"]
     best = min(prof, key=lambda r: r["liver"])
     span = max(r["liver"] for r in prof) - best["liver"]

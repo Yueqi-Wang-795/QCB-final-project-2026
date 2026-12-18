@@ -66,7 +66,10 @@ def burst_report(par):
     eta = [rep["eta"] for row in rows.values() for rep in row["eta_by_rep"]]
     return {"model_eta": par.eta, "bounds": (np.mean(eta) + np.array([-2, 2])
                                             * np.std(eta, ddof=1)).tolist(),
-            "genes": {g: subset(row, "on_times_off", "eta_by_rep") for g, row in rows.items()}}
+            "holdout": burst_test.holdout(rows),
+            "genes": {g: {**subset(row, "on", "off", "on_times_off", "eta_by_rep"),
+                          "conditional": burst_test.predicted(par, row["on_times_off"])}
+                      for g, row in rows.items()}}
 
 
 def drug_report(par, group):
